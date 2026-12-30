@@ -114,6 +114,14 @@ static void suspend(time_t until)
     }
 }
 
+// The Kindle's own reader comes back, and this ends.
+static void quit(void)
+{
+    if (system("sh " OURS "/desk.sh stop >/dev/null 2>&1 </dev/null &") != 0) {
+        fprintf(stderr, "cannot give the Kindle back\n");
+    }
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -137,6 +145,7 @@ int main(void)
                              .wifi = WIFI,
                              .remind = env_str("DESK_REMIND", OURS "/reminders"),
                              .suspend = suspend,
+                             .quit = quit,
                              .ask = mac_ask,
                              .press = mac_press },
             now_ms(), time(NULL));

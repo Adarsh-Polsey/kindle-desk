@@ -11,9 +11,9 @@
 #include "wifi.h"
 
 typedef enum { LIST, WIFI, PASSWORD } page_t;
-enum { TURN, NET, DOCK, OFF, FOCUS, PLAY, SLEEP, ROWS };
+enum { TURN, NET, DOCK, OFF, FOCUS, PLAY, SLEEP, QUIT, ROWS };
 
-static const char *const NAMES[ROWS] = { "Turn the screen", "Wi-Fi", "Dock after", "Sleep on battery", "Focus", "Game session", "Sleep now" };
+static const char *const NAMES[ROWS] = { "Turn the screen", "Wi-Fi", "Dock after", "Sleep on battery", "Focus", "Game session", "Sleep now", "Kindle's own reader" };
 static const char *const SIDES[4] = { "upright", "left side", "upside down", "right side" };
 static const int DOCKS[] = { 1, 2, 5, 10, 30, 0 };
 static const int OFFS[] = { 15, 30, 60, 120, 0 };
@@ -25,12 +25,14 @@ static int s_row, s_net; // the choice on each page; on Wi-Fi 0 is the switch
 static int s_first;      // the first network in sight
 static char s_joining[36];
 static bool s_forget;    // Menu was pressed once on a network it knows
+static int s_quit;       // how often the last row was pressed
 
 void settings_open(void)
 {
     s_page = LIST;
     s_row = s_net = s_first = 0;
     s_forget = false;
+    s_quit = 0;
     wifi_look();
 }
 
@@ -79,7 +81,11 @@ static set_did_t list_key(int code)
             return SET_STAY;
         }
         s_row = to;
+        s_quit = 0;
         return SET_CHANGED;
+    }
+    if (code == KEY_PRESS && s_row == QUIT) {
+        return ++s_quit == 1 ? SET_CHANGED : s_quit == 2 ? SET_QUIT : SET_STAY;
     }
     if (code == KEY_PRESS && s_row == NET) {
         s_page = WIFI;
@@ -185,7 +191,7 @@ static void title(const char *s)
 static void list_draw(int turn, const char *address)
 {
     char v[60];
-    int w = draw_w(), h = draw_h(), high = h > w ? 88 : 62;
+    int w = draw_w(), h = draw_h(), high = (h - 116 - 60) / ROWS;
     title("Settings");
     for (int i = 0; i < ROWS; i++) {
         *v = 0;
@@ -213,6 +219,8 @@ static void list_draw(int turn, const char *address)
             time_words(v, sizeof(v), focus_minutes());
         } else if (i == FOCUS) {
             snprintf(v, sizeof(v), "running");
+        } else if (i == QUIT && s_quit) {
+            snprintf(v, sizeof(v), s_quit == 1 ? "press again" : "opening");
         }
         icon_row(116 + i * high, high, NAMES[i], v, i == s_row);
     }

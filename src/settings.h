@@ -12,6 +12,7 @@ typedef enum {
     SET_LEAVE,
     SET_TURN,  // turn the screen a quarter
     SET_SLEEP, // now
+    SET_QUIT,  // to the Kindle's own reader
 } set_did_t;
 
 void settings_open(void);

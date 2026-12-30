@@ -629,6 +629,11 @@ static void settings_did(set_did_t did)
         turn_on();
     } else if (did == SET_SLEEP) {
         sleep_now();
+    } else if (did == SET_QUIT) {
+        show(false);
+        if (s_config.quit) {
+            s_config.quit();
+        }
     } else if (did != SET_STAY) {
         show(did == SET_CLEAN);
     }

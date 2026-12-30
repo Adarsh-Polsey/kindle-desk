@@ -16,6 +16,7 @@ typedef struct {
     const char *focus;  // and the timer's length and today's rounds
     const char *wifi;   // the script for the Wi-Fi page
     const char *remind; // where the reminders are kept
+    void (*quit)(void);            // to the Kindle's own reader; this program ends
     void (*suspend)(time_t until); // puts the Kindle to sleep, at most until then (0 for no end), and returns
                                    // when it is awake again
     void (*ask)(const char *what); // tells the Mac: "start N", "view ID", "view" for no longer, the todo's news, "due TITLE", "reminders" when they changed

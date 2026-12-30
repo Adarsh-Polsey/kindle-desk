@@ -1376,6 +1376,12 @@ static void open_settings_network(void)
     ui_key(KEY_PRESS);
 }
 
+static int s_quits;
+static void on_quit(void)
+{
+    s_quits++;
+}
+
 static void settings(ui_config_t config)
 {
     char look[300], script[300];
@@ -1390,6 +1396,7 @@ static void settings(ui_config_t config)
     put("wifi-list", "on 1\nnet\tHome\t4\t1\t1\t1\nnet\tOffice\t2\t1\t1\t0\nnet\tNeighbour \"5G\"\t3\t1\t0\t0\nnet\tCafe\t1\t0\t0\t0\n");
     config.look = look;
     config.wifi = script;
+    config.quit = on_quit;
     ui_init(&config, 0, AT(13, 6));
     ui_address("192.168.1.20");
     ui_key(KEY_MENU_BUTTON);
@@ -1403,6 +1410,22 @@ static void settings(ui_config_t config)
     check("the first row turns the screen", ui_turn() == 1 && config_get("turned", 0) == 1);
     save("settings-turned");
     turn_until(0);
+    for (int i = 0; i < 9; i++) {
+        ui_key(KEY_DOWN_ARROW);
+    }
+    ui_key(KEY_PRESS);
+    save("settings-quit");
+    check("leaving for the Kindle's own reader asks first", s_quits == 0 && !strcmp(ui_where(), "Settings"));
+    ui_key(KEY_UP_ARROW);
+    ui_key(KEY_DOWN_ARROW);
+    ui_key(KEY_PRESS);
+    check("and again after another button", s_quits == 0);
+    ui_key(KEY_PRESS);
+    ui_key(KEY_PRESS);
+    check("then it goes, once", s_quits == 1);
+    for (int i = 0; i < 9; i++) {
+        ui_key(KEY_UP_ARROW);
+    }
     ui_key(KEY_DOWN_ARROW);
     ui_key(KEY_DOWN_ARROW);
     ui_key(KEY_PRESS);
