@@ -29,7 +29,7 @@ void draw_ring(int cx, int cy, int r, int wide, float part, uint8_t color);
 // A line with round ends, `wide` px thick.
 void draw_line(float x0, float y0, float x1, float y1, int wide, uint8_t color);
 
-// One ASCII line, its baseline at y and x at its left, centre or right. Made smaller when it
+// One line of UTF-8, its baseline at y and x at its left, centre or right. Made smaller when it
 // is wider than max_w.
 void draw_text(font_t font, const char *s, float size, int spacing, align_t align, int x, int y, int max_w,
                uint8_t color);

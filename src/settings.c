@@ -217,7 +217,7 @@ static void list_draw(int turn, const char *address)
         icon_row(116 + i * high, high, NAMES[i], v, i == s_row);
     }
     int free_mb = files_free_mb();
-    snprintf(v, sizeof(v), "%s%s%d.%d GB free", address, *address ? "  \xB7  " : "", free_mb / 1024, free_mb % 1024 * 10 / 1024);
+    snprintf(v, sizeof(v), "%s%s%d.%d GB free", address, *address ? "  \u00B7  " : "", free_mb / 1024, free_mb % 1024 * 10 / 1024);
     draw_text(FONT_TEXT, v, 26, 0, CENTER, w / 2, h - 26, w - 80, MUTED);
 }
 

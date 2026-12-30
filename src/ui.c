@@ -144,7 +144,7 @@ static void home(void)
     dock_day(s_wall, s, sizeof(s));
     int percent = power_percent();
     if (percent >= 0) {
-        snprintf(s + strlen(s), sizeof(s) - strlen(s), "  \xB7  %d%%", percent > 100 ? 100 : percent);
+        snprintf(s + strlen(s), sizeof(s) - strlen(s), "  \u00B7  %d%%", percent > 100 ? 100 : percent);
     }
     font_t font = percent >= 0 && percent <= BATTERY_LOW ? FONT_BOLD : FONT_TEXT;
     draw_text(font, s, 30, 0, CENTER, w / 2, base + 52, w - 2 * MARGIN, MUTED);

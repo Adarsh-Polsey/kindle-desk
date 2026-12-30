@@ -32,7 +32,7 @@ void dock_draw(time_t wall, bool away, const char *below)
     dock_day(wall, s, sizeof(s));
     int charge = power_percent();
     if (charge >= 0 && charge <= BATTERY_LOW && !power_charging()) { // only when it matters
-        snprintf(s + strlen(s), sizeof(s) - strlen(s), "  \xB7  %d%%", charge);
+        snprintf(s + strlen(s), sizeof(s) - strlen(s), "  \u00B7  %d%%", charge);
     }
     draw_text(FONT_TEXT, s, 32, 0, CENTER, w / 2, base + 56, w - 2 * EDGE, MUTED);
     if (away) {

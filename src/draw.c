@@ -150,18 +150,46 @@ void draw_line(float x0, float y0, float x1, float y1, int wide, uint8_t color)
     }
 }
 
-static float advance(const stbtt_fontinfo *f, float scale, const char *s, int spacing)
+// The next character of UTF-8 text, or '?' for a broken one.
+static int next_char(const char **s, const char *end)
 {
-    int adv, lsb;
-    stbtt_GetCodepointHMetrics(f, (uint8_t)s[0], &adv, &lsb);
-    return scale * (float)(adv + (s[1] ? stbtt_GetCodepointKernAdvance(f, (uint8_t)s[0], (uint8_t)s[1]) : 0)) +
-           (float)(s[1] ? spacing : 0);
+    uint8_t c = (uint8_t)*(*s)++;
+    int more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+    int code = more ? c & (0x3F >> more) : c < 0x80 ? c : '?';
+    for (; more > 0; more--) {
+        if (*s >= end || ((uint8_t)**s & 0xC0) != 0x80) {
+            return '?';
+        }
+        code = code << 6 | ((uint8_t)*(*s)++ & 0x3F);
+    }
+    return code;
 }
 
-static void glyph(const stbtt_fontinfo *f, float scale, char ch, float x, int y, uint8_t color)
+// The next character that this font can draw, or 0 at the end. Names of books come in UTF-8.
+static int letter(const stbtt_fontinfo *f, const char **s)
+{
+    int code;
+    do {
+        code = **s ? next_char(s, *s + 4) : 0;
+        if (code == '?' && !**s && (*s)[-1] != '?') {
+            code = 0; // the text was cut off in the middle of it
+        }
+    } while (code >= 0x300 && code < 0x370); // an accent of its own: the letter has to do
+    return !code || stbtt_FindGlyphIndex(f, code) ? code : '?';
+}
+
+// From this character to the next one, which may be 0.
+static float advance(const stbtt_fontinfo *f, float scale, int code, int next, int spacing)
+{
+    int adv, lsb;
+    stbtt_GetCodepointHMetrics(f, code, &adv, &lsb);
+    return scale * (float)(adv + (next ? stbtt_GetCodepointKernAdvance(f, code, next) : 0)) + (float)(next ? spacing : 0);
+}
+
+static void glyph(const stbtt_fontinfo *f, float scale, int code, float x, int y, uint8_t color)
 {
     int gw, gh, ox, oy;
-    uint8_t *g = stbtt_GetCodepointBitmap(f, scale, scale, (uint8_t)ch, &gw, &gh, &ox, &oy);
+    uint8_t *g = stbtt_GetCodepointBitmap(f, scale, scale, code, &gw, &gh, &ox, &oy);
     for (int r = 0; g && r < gh; r++) {
         for (int c = 0; c < gw; c++) {
             blend((int)(x + 0.5f) + ox + c, y + oy + r, color, g[r * gw + c]);
@@ -173,8 +201,9 @@ static void glyph(const stbtt_fontinfo *f, float scale, char ch, float x, int y,
 static float width_of(const stbtt_fontinfo *f, float scale, const char *s, int spacing)
 {
     float width = 0;
-    for (; *s; s++) {
-        width += advance(f, scale, s, spacing);
+    for (int code = letter(f, &s), next; code; code = next) {
+        next = letter(f, &s);
+        width += advance(f, scale, code, next, spacing);
     }
     return width;
 }
@@ -189,13 +218,13 @@ void draw_cut(font_t font, char *s, float size, int max_w)
 {
     const stbtt_fontinfo *f = &s_font[font];
     float scale = stbtt_ScaleForPixelHeight(f, size);
-    for (size_t n = strlen(s); n > 4 && width_of(f, scale, s, 0) > (float)max_w; n--) {
-        s[n - 1] = 0;
-        memcpy(s + n - 4, "...", 3);
-        for (size_t i = n - 5; i > 0 && s[i] == ' '; i--) { // no space before the dots
-            memcpy(s + i, "...", 4);
-            n = i + 4;
+    for (size_t n = strlen(s); n > 4 && width_of(f, scale, s, 0) > (float)max_w;) {
+        n -= 4; // the dots and one more
+        while (n > 1 && (((uint8_t)s[n] & 0xC0) == 0x80 || s[n - 1] == ' ')) {
+            n--; // not in the middle of a character, and no space before the dots
         }
+        memcpy(s + n, "...", 4);
+        n += 3;
     }
 }
 
@@ -212,25 +241,11 @@ void draw_text(font_t font, const char *s, float size, int spacing, align_t alig
         }
     }
     float at = (float)x - (align == CENTER ? width / 2 : align == RIGHT ? width : 0);
-    for (const char *p = s; *p; p++) {
-        glyph(f, scale, *p, at, y, color);
-        at += advance(f, scale, p, spacing);
+    for (int code = letter(f, &s), next; code; code = next) {
+        next = letter(f, &s);
+        glyph(f, scale, code, at, y, color);
+        at += advance(f, scale, code, next, spacing);
     }
-}
-
-// The next character of UTF-8 text, or '?' for a broken one.
-static int next_char(const char **s, const char *end)
-{
-    uint8_t c = (uint8_t)*(*s)++;
-    int more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
-    int code = more ? c & (0x3F >> more) : c < 0x80 ? c : '?';
-    for (; more > 0; more--) {
-        if (*s >= end || ((uint8_t)**s & 0xC0) != 0x80) {
-            return '?';
-        }
-        code = code << 6 | ((uint8_t)*(*s)++ & 0x3F);
-    }
-    return code;
 }
 
 void draw_cells(const char *s, size_t len, int x, int y, uint8_t color)
@@ -265,14 +280,14 @@ void draw_digits(font_t font, const char *s, float size, int cx, int y, uint8_t 
     const stbtt_fontinfo *f = &s_font[font];
     float scale = stbtt_ScaleForPixelHeight(f, size), cell = 0, width = 0;
     for (const char *d = "0123456789"; *d; d++) {
-        cell = fmaxf(cell, advance(f, scale, (char[2]) { *d, 0 }, 0));
+        cell = fmaxf(cell, advance(f, scale, *d, 0, 0));
     }
     for (const char *p = s; *p; p++) {
-        width += *p >= '0' && *p <= '9' ? cell : advance(f, scale, (char[2]) { *p, 0 }, 0);
+        width += *p >= '0' && *p <= '9' ? cell : advance(f, scale, *p, 0, 0);
     }
     float x = (float)cx - width / 2;
     for (const char *p = s; *p; p++) {
-        float own = advance(f, scale, (char[2]) { *p, 0 }, 0);
+        float own = advance(f, scale, *p, 0, 0);
         float box = *p >= '0' && *p <= '9' ? cell : own;
         glyph(f, scale, *p, x + (box - own) / 2, y, color);
         x += box;
