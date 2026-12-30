@@ -21,7 +21,11 @@ A line that ends in a time becomes a reminder and not a task: "Tea in 10m", "Ban
 9". A task can have one too: Menu on it, then minutes, hours or days from now.
 
 - In its last 30 minutes, a bell at the edge has the minutes left.
-- When it rings: the centre means done, Back brings it again in 10 minutes, Menu only stops it.
+- When it rings: the centre means done, and Back brings it again in 10 minutes. For a task, done means the task
+  too, and Menu only stops the reminder.
+- When nobody answers on battery, it wakes the Kindle three times, 10 minutes apart. Then it waits until you look.
+
+While the Mac is away you can write 40 new tasks. They go to the Mac when it is back.
 
 ## Reading
 

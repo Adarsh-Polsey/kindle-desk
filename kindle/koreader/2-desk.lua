@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
+-- Copyright (C) 2026 Adarsh Polsey
 -- KOReader draws the pages, and nothing else of it is ever seen. Goes in koreader/patches/, its own place for this.
 --
 --   Page buttons, left, right   turn the page

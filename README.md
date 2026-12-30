@@ -25,7 +25,8 @@ Everything but Claude and sending works without the Mac. It all turns to any of 
 - A **Kindle 4** (the one without touch), firmware **4.1.4**, jailbroken, with USBNetwork. No other model was tried.
 - A **Mac** with [Node.js](https://nodejs.org) 22 or newer and [Zig](https://ziglang.org/download/) 0.17.
 - For the menu bar: [SwiftBar](https://github.com/swiftbar/SwiftBar), `jq` and Xcode's command line tools.
-- For the Claude page: Claude Code and `tmux`. Without them, the rest still works.
+- For the Claude page: Claude Code and `tmux`. Without them, the rest still works. If yours are not in the usual
+  place, [say where](docs/how-it-works.md#on-the-mac).
 
 > [!WARNING]
 > Jailbreaking can break a Kindle, and this changes its firewall and stops its own reader while it runs. A
@@ -40,8 +41,8 @@ mac/helper.sh install      # the helper, now and at every login, and the menu ba
 tools/kindle install       # over the USB cable
 ```
 
-The Kindle has to be prepared once before the last line works: [docs/setup.md](docs/setup.md) has every step.
-Then open **http://localhost:9103**, the console on your Mac.
+The Kindle has to be prepared once before the last line works: [docs/setup.md](docs/setup.md) has every step. Leave
+the folder where it is afterwards, because the helper runs from it. Then open **http://localhost:9103**, the console on your Mac.
 
 ## Documents
 
@@ -53,8 +54,9 @@ Then open **http://localhost:9103**, the console on your Mac.
 ## License
 
 [MIT](LICENSE), except `kindle/koreader/`, which runs inside KOReader and has its license, the
-[AGPL 3.0](kindle/koreader/LICENSE). Included work of others:
+[AGPL 3.0](kindle/koreader/LICENSE) or later. The first half of `kindle/firewall/iptables` is the Kindle's own file.
+Included work of others:
 [stb_truetype](https://github.com/nothings/stb) (MIT or public domain), [Monocypher](https://monocypher.org) 4.0.3
-(BSD or CC0), Plus Jakarta Sans and JetBrains Mono (OFL, in `fonts/`).
+(BSD or CC0), Plus Jakarta Sans and JetBrains Mono, with fewer characters (OFL, in `fonts/`).
 
 Not connected to Amazon, Anthropic or KOReader. Kindle is a trademark of Amazon.

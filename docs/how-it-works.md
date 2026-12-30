@@ -15,14 +15,16 @@ seconds, which finds it at a new address. The Mac also remembers the last one, b
 ## What the two may say to each other
 
 - **The line is encrypted and authenticated**, with a 32-byte key that both sides hold. `src/link.h` has the rules.
-  Nothing on the network can dial the Mac.
+  The Mac itself is open to the network only on UDP 9102, and all it does there is hear "here I am" and dial back.
 - **The Kindle can only ask.** To start Claude in a folder of the settings, by its number. To look into one session. To
   add, tick, move or delete a task. To say when a reminder is set or rings. It cannot send a command, type to
   Claude, or approve anything.
 - A start runs `claude --remote-control` in the tmux session `kindle-<folder>`. Take it over on your phone, or with
   `tmux attach -t kindle-<folder>`.
 - The console listens on 127.0.0.1 only. It checks the `Host` and `Origin` of a request, so another website in your
-  browser cannot use it.
+  browser cannot use it. It loads nothing from the internet.
+- A web page that you send is fetched by the Mac. Its pictures and redirects may not lead into your own network, unless
+  the page is there itself.
 
 When both change the same task while they are apart, the Kindle's change wins.
 
@@ -36,17 +38,17 @@ When both change the same task while they are apart, the Kindle's change wins.
 | `dock.c`, `focus.c`, `remind.c`, `games.c` | the Dock, the timer, reminders, the games |
 | `settings.c`, `wifi.c`, `board.c`, `config.c` | Settings, joining a network, the keyboard on the screen, what was chosen |
 | `draw.c`, `icons.c`, `fb.c` | drawing, and the e-ink screen, which refreshes only what changed |
-| `keys.c`, `power.c` | the buttons, the battery |
+| `keys.c`, `power.c`, `keep.c` | the buttons, the battery, saving a file so that an empty battery cannot harm it |
 | `reader.c`, `files.c` | starts KOReader, keeps the books folder |
 | `link.c`, `mac.c` | the encrypted line, and what is said on it |
 
 It lives in `/mnt/us/desk/`: the program, `desk.sh` and two more scripts, `settings`, `key`, and what it remembers
-(`todo`, `reminders`, `focus`, `scores`, `look`). `desk.sh start` copies the program to memory, stops Amazon's reader
-and starts ours. Nothing runs at boot.
+(`todo`, `reminders`, `focus`, `scores`, `look`, and `wifi-off` while the Wi-Fi is switched off). `desk.sh start` copies
+the program to memory, stops Amazon's reader and starts ours, again when it crashes. Nothing runs at boot.
 
 **Wi-Fi.** The Kindle's own Wi-Fi program drops a network that cannot reach Amazon. `desk.sh` starts it with `-n`,
-which ends that check, and `-p`, which keeps the radio awake. The clock comes from the Mac, because the firewall also
-blocks internet time.
+which ends that check, and `-p`, which keeps the radio awake. `wifi.sh` never switches it on while the firewall has no
+line that keeps Amazon away. The clock and the time zone come from the Mac, because the firewall also blocks internet time.
 
 **Sleep** is the real one, with the Wi-Fi off. The clock chip wakes the Kindle for a reminder.
 
@@ -60,7 +62,7 @@ manager, messages and Wi-Fi switch. KOReader itself is not changed.
 comes from the notes KOReader keeps beside each book. Close a book with a button and not with a signal, which loses
 the page.
 
-There is no KOReader for the Mac's processor to try this with, so changes to the patch are tried on the Kindle.
+The tests do not run KOReader, so changes to the patch are tried on the Kindle.
 
 ## On the Mac
 
@@ -73,4 +75,12 @@ There is no KOReader for the Mac's processor to try this with, so changes to the
 | `bar/kindle.1m.sh`, `bar/keys.swift` | the menu bar item, and the window that passes on what you type |
 
 What is yours is in `~/.config/kindle-desk/`: `settings.json`, `todo.json`, `key`, and the Kindle's last address.
-`settings.json` can also set `claude`, `tmux`, `shell` and the ports; `loadSettings` in `helper.mjs` has the defaults.
+`settings.json` can have:
+
+| Name | Is | Without it |
+| --- | --- | --- |
+| `start` | the folders in which the Kindle may start Claude | none |
+| `kindle` | addresses to try, beside the last one and "here I am" | `192.168.15.244`, the cable |
+| `claude`, `tmux` | where these programs are | `~/.local/bin/claude`, `/opt/homebrew/bin/tmux` |
+| `shell` | the shell that starts Claude | `/bin/zsh` |
+| `port`, `announcePort`, `consolePort` | the three ports | 9101, 9102, 9103 |

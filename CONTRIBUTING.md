@@ -23,7 +23,7 @@ test/all.sh                            # every test, about a minute
 ```sh
 tools/kindle install          # puts the new build there and restarts it
 tools/kindle press down enter # presses buttons
-tools/kindle shot now.png     # saves what is on the screen
+tools/kindle shot build/a.png # saves what is on the screen
 ```
 
 `kindle/koreader/2-desk.lua` can only be tried there.

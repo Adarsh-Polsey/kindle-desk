@@ -5,7 +5,10 @@ __pycache__/
 *.log
 
 # yours, and never for a repository
-/mac/settings.json
+settings.json
+address
 key
 todo.json
 known_hosts
+iptables.orig
+/*.png
