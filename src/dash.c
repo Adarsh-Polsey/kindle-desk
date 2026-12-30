@@ -163,12 +163,17 @@ static void book_row(const book_t *b, row_t *r)
 void dash_books(void)
 {
     list_t *l = &s_pages[BOOKS];
+    char was[sizeof(s_books[0].name)];
+    snprintf(was, sizeof(was), "%s", l->count ? s_books[l->chosen].name : "");
     memset(l->rows, 0, sizeof(l->rows));
     l->count = files_books(s_books, MAX_ROWS);
     for (int i = 0; i < l->count; i++) {
         book_row(&s_books[i], &l->rows[i]);
     }
     l->chosen = l->chosen < l->count ? l->chosen : l->count ? l->count - 1 : 0;
+    for (int i = 0; i < l->count; i++) {
+        l->chosen = !strcmp(s_books[i].name, was) ? i : l->chosen; // a book that was opened is on top now
+    }
     s_sure = false;
 }
 
@@ -519,11 +524,11 @@ void dash_open(dash_app_t app)
     s_to = app == DASH_CLAUDE ? START : s_from;
     s_sure = false;
     *s_deleting = 0;
-    for (int i = 0; i < PAGES; i++) {
-        s_pages[i].chosen = s_pages[i].first = 0;
-    }
     if (app == DASH_READ) {
         dash_books();
+    }
+    for (int i = 0; i < PAGES; i++) {
+        s_pages[i].chosen = s_pages[i].first = 0;
     }
 }
 
@@ -558,7 +563,8 @@ void dash_time(time_t wall)
 
 void dash_todo_changed(void)
 {
-    fill_todo();
     list_t *l = &s_pages[TODO];
-    l->chosen = l->chosen < l->count ? l->chosen : l->count ? l->count - 1 : 0;
+    row_t was = l->rows[l->chosen];
+    fill_todo();
+    l->chosen = same_choice(l, was);
 }

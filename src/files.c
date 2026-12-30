@@ -180,17 +180,15 @@ static void notes_path(const char *name, char *out, size_t size)
 static book_t *s_books;
 static int s_book_count, s_most;
 
+static int in_order(const void *a, const void *b);
+
 static void to_books(const char *name, const struct stat *st)
 {
     static char text[64 * 1024];
     static const char MARK[] = "[\"percent_finished\"] = ";
     char path[500];
     struct stat notes;
-    if (s_book_count == s_most) {
-        return;
-    }
-    book_t *b = &s_books[s_book_count++];
-    memset(b, 0, sizeof(*b));
+    book_t *b = &(book_t) { 0 };
     snprintf(b->name, sizeof(b->name), "%s", name);
     b->added = st->st_mtime;
     notes_path(name, path, sizeof(path));
@@ -205,6 +203,17 @@ static void to_books(const char *name, const struct stat *st)
         if (at && sscanf(at + 15, "%79[^\"\\]", b->author) != 1) { // a second one stands on a line of its own
             *b->author = 0;
         }
+    }
+    if (s_book_count < s_most) {
+        s_books[s_book_count++] = *b;
+        return;
+    }
+    book_t *last = s_books; // full: the one that would stand last makes room
+    for (int i = 1; i < s_book_count; i++) {
+        last = in_order(&s_books[i], last) > 0 ? &s_books[i] : last;
+    }
+    if (in_order(b, last) < 0) {
+        *last = *b;
     }
 }
 
@@ -233,23 +242,17 @@ int files_books(book_t *out, int most)
 
 bool files_remove(const char *name)
 {
-    char path[400], notes[400], file[700];
+    char path[400], notes[500], old[510];
     if (!files_path(name, path, sizeof(path)) || unlink(path) != 0) {
         return false;
     }
-    snprintf(notes, sizeof(notes), "%s", path);
-    strcpy(strrchr(notes, '.'), ".sdr");
-    DIR *d = opendir(notes);
-    for (struct dirent *e; d && (e = readdir(d));) {
-        snprintf(file, sizeof(file), "%s/%s", notes, e->d_name);
-        if (!strncmp(e->d_name, "metadata.", 9)) {
-            unlink(file);
-        }
-    }
-    if (d) {
-        closedir(d);
-        rmdir(notes); // stays when it holds anything else
-    }
+    // Only its own: "Dune.pdf" keeps its notes in the same folder as "Dune.epub".
+    notes_path(name, notes, sizeof(notes));
+    snprintf(old, sizeof(old), "%s.old", notes);
+    unlink(notes);
+    unlink(old);
+    *strrchr(notes, '/') = 0;
+    rmdir(notes); // stays when it holds anything else
     printf("removed %s\n", name);
     return true;
 }
