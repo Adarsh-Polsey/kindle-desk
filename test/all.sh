@@ -4,11 +4,29 @@ cd "$(dirname "$0")/.." || exit 1
 ./build.sh host >/dev/null || exit 1
 D=$(mktemp -d)
 mkdir "$D/screens"
-(build/ui-test "$D/screens" >"$D/ui" 2>&1 || echo "FAIL ui-test ended with $?" >>"$D/ui") &
-(python3 test/run.py >"$D/run" 2>&1 || echo "FAIL run.py ended with $?" >>"$D/run") &
-(sh test/wifi_test.sh >"$D/wifi" 2>&1 || echo "FAIL wifi_test.sh ended with $?" >>"$D/wifi") &
-(node test/mac_test.mjs >"$D/mac" 2>&1 || echo "FAIL mac_test.mjs ended with $?" >>"$D/mac") &
+
+suite() { # name, command...
+    name=$1 && shift
+    "$@" >"$D/$name" 2>&1 &
+    p=$!
+    (sleep 180 && kill $p && echo "FAIL $name took too long" >>"$D/$name") >/dev/null 2>&1 &
+    limit=$!
+    wait $p || echo "FAIL $name ended with $?" >>"$D/$name"
+    pkill -P $limit 2>/dev/null
+    kill $limit 2>/dev/null
+}
+
+suite ui build/ui-test "$D/screens" &
+suite run python3 test/run.py &
+suite wifi sh test/wifi_test.sh &
+suite mac node test/mac_test.mjs &
 wait
 for t in ui run wifi mac; do echo "$t: $(grep -c ^PASS "$D/$t") pass, $(grep -c ^FAIL "$D/$t") fail"; done
 echo "pictures and logs: $D"
-! grep -h -A3 ^FAIL "$D/ui" "$D/run" "$D/wifi" "$D/mac"
+for t in ui run wifi mac; do
+    if grep -q ^FAIL "$D/$t"; then
+        bad=1
+        echo "--- $t" && grep -A3 ^FAIL "$D/$t" && echo "..." && tail -n 15 "$D/$t"
+    fi
+done
+[ -z "$bad" ]

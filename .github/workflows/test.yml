@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     env:
       ZIG_VERSION: 0.17.1
       ZIG_SHA256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
@@ -26,15 +26,24 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
-      - name: Zig
+      - name: Keep Zig between runs
+        id: zig
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.local/opt/zig-x86_64-linux-${{ env.ZIG_VERSION }}
+          key: zig-x86_64-linux-${{ env.ZIG_VERSION }}
+      - name: Get Zig
+        if: steps.zig.outputs.cache-hit != 'true'
         run: |
-          curl -fsSL -o zig.tar.xz "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
+          curl -fsSL --retry 3 -o zig.tar.xz "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
           echo "$ZIG_SHA256  zig.tar.xz" | sha256sum -c -
           mkdir -p "$HOME/.local/opt" && tar xf zig.tar.xz -C "$HOME/.local/opt" && rm zig.tar.xz
-          echo "ZIG=$HOME/.local/opt/zig-x86_64-linux-$ZIG_VERSION/zig" >>"$GITHUB_ENV"
+      - run: echo "ZIG=$HOME/.local/opt/zig-x86_64-linux-$ZIG_VERSION/zig" >>"$GITHUB_ENV"
       - run: npm ci --ignore-scripts
         working-directory: mac
-      - name: Every test
-        run: test/all.sh
       - name: The program for the Kindle
         run: ./build.sh
+      - name: The same for this computer
+        run: ./build.sh host
+      - name: Every test
+        run: test/all.sh
