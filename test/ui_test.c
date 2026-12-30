@@ -1872,6 +1872,18 @@ static void asleep_with_reminders(ui_config_t config)
     save("todo-full");
     check("forty wait for the Mac, and the next one is not lost", typed == 40 && !strcmp(board_text(), " Later"));
     ui_key(KEY_BACK_BUTTON);
+    int had = remind_count();
+    while (remind_add("Tea in 5h", AT(12, 0))) {
+    }
+    ui_key(KEY_RIGHT_ARROW);
+    type("Cake in 5h");
+    ui_type("enter");
+    save("reminders-full");
+    check("nor is a reminder when there are forty", remind_count() == REMIND_MAX && !strcmp(board_text(), "Cake in 5h"));
+    ui_key(KEY_BACK_BUTTON);
+    while (remind_count() > had) {
+        remind_remove(remind_count() - 1);
+    }
     ui_key(KEY_HOME_BUTTON);
     power_open(bat, NULL);
 }

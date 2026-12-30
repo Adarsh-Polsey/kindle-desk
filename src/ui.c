@@ -643,26 +643,26 @@ static void tell_reminders(void)
     }
 }
 
-// A line that was typed: a reminder when it ends in a time, otherwise a task. False when there is no room.
-static bool take_line(const char *text)
+// A line that was typed: a reminder when it ends in a time, otherwise a task. Says why when there is no room.
+static const char *take_line(const char *text)
 {
     remind_t r;
     text += strspn(text, " ");
     if (!*text) {
-        return true;
+        return NULL;
     }
     if (remind_read(text, s_wall, &r)) {
         if (!remind_add(text, s_wall)) {
-            return false;
+            return "Too many reminders: delete one first";
         }
         tell_reminders();
     } else if (todo_add(text)) {
         todo_tell(s_config.ask);
     } else {
-        return false;
+        return "No room for more until the Mac is back";
     }
     dash_todo_changed();
-    return true;
+    return NULL;
 }
 
 // What was chosen on the page that Menu opens.
@@ -695,8 +695,9 @@ static void chosen(task_did_t did)
 
 static void boarded(board_did_t did)
 {
-    if (did == BOARD_DONE && !take_line(board_text())) {
-        board_title("No room for more until the Mac is back"); // what was typed stays
+    const char *full = did == BOARD_DONE ? take_line(board_text()) : NULL;
+    if (full) {
+        board_title(full); // what was typed stays
         did = BOARD_CHANGED;
     }
     s_boarding = did == BOARD_STAY || did == BOARD_CHANGED;
@@ -875,7 +876,7 @@ static void write_key(const char *key)
         while (len && s_line[len - 1] == ' ') {
             s_line[--len] = 0;
         }
-        if (!take_line(s_line)) {
+        if (take_line(s_line)) {
             return; // it stays, too
         }
         *s_line = 0;
