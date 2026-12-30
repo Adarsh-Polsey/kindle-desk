@@ -2,6 +2,11 @@
 
 Newest first. The versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- It can open by itself when the Kindle starts: `tools/kindle boot`.
+- A row in Settings goes to the Kindle's own reader, and a button in KUAL comes back.
+
 ## 0.1.0 (30 December 2026)
 
 The first version: Home and the Dock, Todo with reminders, Focus, Read through KOReader, Claude's sessions, Dino and

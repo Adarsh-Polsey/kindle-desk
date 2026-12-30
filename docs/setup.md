@@ -91,11 +91,21 @@ finds it again by itself. If the password does not work there, join once with th
 To be greeted by name, set `DESK_NAME` in `/mnt/us/desk/settings` on the Kindle, then
 `tools/kindle ssh '/mnt/us/desk/desk.sh restart'`.
 
-After a restart, the Kindle shows its own reader. Start this again with:
+After a restart, the Kindle shows its own reader. **KUAL → Start desk** brings this back. The other way round, it is
+the last row of Settings.
+
+## 7. Open it by itself, if you like
 
 ```sh
-tools/kindle ssh '/mnt/us/desk/desk.sh start'
+tools/kindle boot
 ```
+
+From then on, the Kindle's own reader comes first when it starts, and this about ten seconds later. When it was
+plugged into a computer, eject it there first. If it fails once, it stays with the reader until **Start desk** works.
+
+`tools/kindle boot off` ends it. Without a network over the cable, a file `no-boot` in the folder `desk` on the Kindle's
+drive does the same. While this runs, plugging the Kindle in only charges it. To see its drive, restart it with the
+cable in, or go to its own reader first.
 
 ## Taking it off again
 
@@ -107,6 +117,8 @@ mac/helper.sh remove                             # keeps your todo, settings and
 To remove everything, do this as well. From the restart on, Amazon can update the Kindle again:
 
 ```sh
+tools/kindle boot off
+tools/kindle ssh 'rm -r /mnt/us/extensions/desk'              # the button in KUAL
 tools/kindle ssh 'rm /mnt/us/koreader/patches/2-desk.lua'     # KOReader has its own menus again
 tools/kindle firewall off && tools/kindle ssh 'rm -r /mnt/us/desk; reboot'
 ```

@@ -44,7 +44,12 @@ When both change the same task while they are apart, the Kindle's change wins.
 
 It lives in `/mnt/us/desk/`: the program, `desk.sh` and two more scripts, `settings`, `key`, and what it remembers
 (`todo`, `reminders`, `focus`, `scores`, `look`, and `wifi-off` while the Wi-Fi is switched off). `desk.sh start` copies
-the program to memory, stops Amazon's reader and starts ours, again when it crashes. Nothing runs at boot.
+the program to memory, stops Amazon's reader and starts ours, again when it crashes.
+
+`tools/kindle boot` adds `/etc/rc5.d/S99desk`. It waits until Amazon's reader is completely up, because the Kindle
+counts starts that did not finish and shows a repair screen after a few. While the Kindle is a USB drive it waits for
+its files, up to a quarter of an hour. Then `desk.sh boot` leaves a file `boot-failed`, starts the program, and removes
+the file once it has run for half a minute. So a start that fails is not tried again until one by hand works.
 
 **Wi-Fi.** The Kindle's own Wi-Fi program drops a network that cannot reach Amazon. `desk.sh` starts it with `-n`,
 which ends that check, and `-p`, which keeps the radio awake. `wifi.sh` never switches it on while the firewall has no

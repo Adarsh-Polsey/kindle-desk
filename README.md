@@ -29,8 +29,8 @@ Everything but Claude and sending works without the Mac. It all turns to any of 
   place, [say where](docs/how-it-works.md#on-the-mac).
 
 > [!WARNING]
-> Jailbreaking can break a Kindle, and this changes its firewall and stops its own reader while it runs. A
-> restart brings the reader back. Use a Kindle you can afford to lose.
+> Jailbreaking can break a Kindle, and this changes its firewall and stops its own reader while it runs. The last
+> row of its Settings brings the reader back. Use a Kindle you can afford to lose.
 
 ## Start
 

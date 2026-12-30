@@ -40,6 +40,8 @@ The Dock comes after 5 minutes. On battery the Kindle sleeps after an hour, unti
 wakes it. While it charges, it stays on. Neither happens over a book, a session, a running game or timer, or a half
 typed text. Settings has these times, Wi-Fi, and the length of Focus and of a game session.
 
+The last row of Settings, pressed twice, goes to the Kindle's own reader. From there, KUAL → Start desk comes back.
+
 ## The top edge
 
 It has only what cannot wait: the focus timer, a reminder that is near, and the number of Claude sessions that need
