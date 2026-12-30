@@ -313,6 +313,9 @@ function refreshBar() {
     execFile('/usr/bin/pgrep', ['-x', 'SwiftBar'], (none) => none || execFile('/usr/bin/open', ['-g', 'swiftbar://refreshplugin?name=kindle'], () => {}))
 }
 
+/** The time, and how many minutes east of UTC we are. */
+const clock = () => `time\t${Date.now()}\t${-new Date().getTimezoneOffset()}`
+
 const log = (...words) => console.log(new Date().toTimeString().slice(0, 8), ...words)
 
 function main() {
@@ -352,13 +355,13 @@ function main() {
             const text = pageText(sessions, await folderNotes(config, sessions, now), now) + `\n${todo.forKindle(now, plain)}`
             if (line && (force || text !== shown)) {
                 shown = text
-                line.send(`time\t${Date.now()}\n${text}`)
+                line.send(`${clock()}\n${text}`)
             }
             problem = ''
         } catch (e) {
             if (e.message !== problem) log('cannot read the sessions:', (problem = e.message))
             shown = ''
-            line?.send(`time\t${Date.now()}\nhome\t!cannot read sessions\n${todo.forKindle(Date.now(), plain)}`) // so the line stays up
+            line?.send(`${clock()}\nhome\t!cannot read sessions\n${todo.forKindle(Date.now(), plain)}`) // so the line stays up
         }
         busy = false
         if (again) {
@@ -559,7 +562,7 @@ function main() {
             }
             onText(text)
         })
-        mine.onKeys = () => mine.send(`time\t${Date.now()}`) // proves us, and sets the clock
+        mine.onKeys = () => mine.send(clock()) // proves us, and sets the clock
         const beat = setInterval(() => {
             if (line !== mine) return
             if (Date.now() - heard > 45_000) return socket.destroy()

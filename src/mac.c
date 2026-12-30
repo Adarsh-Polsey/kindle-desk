@@ -6,6 +6,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 #include "base64.h"
+#include "config.h"
 #include "fb.h"
 #include "files.h"
 #include "focus.h"
@@ -98,9 +99,13 @@ static void on_text(const char *text)
     long next;
     long long ms;
     s_here = true;
-    if (sscanf(text, "time\t%lld", &ms) == 1) {
+    int east, got = sscanf(text, "time\t%lld\t%d", &ms, &east);
+    if (got >= 1) {
         if (s_set_clock) {
             set_clock(ms);
+        }
+        if (s_set_clock && got == 2) {
+            config_zone(east);
         }
         if (strchr(text, '\n')) {
             ui_mac(text);

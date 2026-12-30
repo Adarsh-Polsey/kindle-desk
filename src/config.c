@@ -1,9 +1,12 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "config.h"
 #include "keep.h"
 
 #define MOST 12
+#define NO_ZONE 9999
 
 static struct {
     char name[16];
@@ -11,6 +14,14 @@ static struct {
 } s_have[MOST];
 static int s_count;
 static char s_path[300];
+
+static void use_zone(int east)
+{
+    char tz[24];
+    snprintf(tz, sizeof(tz), "MAC%c%d:%02d", east < 0 ? '+' : '-', abs(east) / 60, abs(east) % 60); // counts to the west
+    setenv("TZ", tz, 1);
+    tzset();
+}
 
 void config_open(const char *path)
 {
@@ -22,6 +33,17 @@ void config_open(const char *path)
             s_count++;
         }
         fclose(f);
+    }
+    if (config_get("zone", NO_ZONE) != NO_ZONE) {
+        use_zone(config_get("zone", 0));
+    }
+}
+
+void config_zone(int east)
+{
+    if (abs(east) <= 14 * 60 && east != config_get("zone", NO_ZONE)) {
+        config_set("zone", east);
+        use_zone(east);
     }
 }
 
