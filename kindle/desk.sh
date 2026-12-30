@@ -13,16 +13,14 @@ WIFI_PID=/tmp/desk-wifid.pid
 # Joins a network the Kindle already knows. Its Wi-Fi program normally insists on reaching
 # Amazon, which the firewall blocks: -n drops that check, -p keeps the radio awake, so the Mac can always reach us.
 wifi_on() {
-    iptables -L OUTPUT -n -v | grep DROP | grep -q wlan0 ||
-        { echo "no update block in the firewall: Wi-Fi stays off"; return; }
+    sh "$HERE/wifi.sh" check || return
     [ -f $WIFI_PID ] && kill -0 "$(cat $WIFI_PID)" 2>/dev/null && return
     /etc/init.d/wifid stop >/dev/null 2>&1
     n=0; while pidof wifid >/dev/null && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done
     /usr/sbin/wifid -f -n -p >/dev/null 2>&1 </dev/null &
     echo $! >$WIFI_PID
     sleep 3
-    lipc-set-prop -i com.lab126.cmd wirelessEnable 1
-    lipc-set-prop -i com.lab126.wifid enable 1
+    sh "$HERE/wifi.sh" wake
 }
 
 # Back to the Kindle's own Wi-Fi program, with the radio off.
@@ -41,6 +39,20 @@ wifi_off() {
         n=$((n + 1))
     done
     echo "the Wi-Fi radio did not switch off"
+}
+
+# The program, and again when it crashes, up to five times. `stop` ends it with 0, which ends this too.
+keep_desk() {
+    n=0
+    while [ $n -lt 5 ]; do
+        $DIR/desk >>$LOG 2>&1 </dev/null &
+        echo $! >$PID
+        wait $! && break
+        echo "it ended with $?" >>$LOG
+        sleep 2
+        [ -f $PID ] || break
+        n=$((n + 1))
+    done
 }
 
 running() { [ -f $PID ] && kill -0 "$(cat $PID)" 2>/dev/null; }
@@ -71,12 +83,11 @@ start_desk() {
     /etc/init.d/framework stop >/dev/null 2>&1
     lipc-set-prop com.lab126.powerd preventScreenSaver 1
     cd /
-    # On its own, so $! is the program and not a shell around it.
-    DESK_DIR=$DIR $DIR/desk >$LOG 2>&1 </dev/null &
-    echo $! >$PID
+    : >$LOG
+    keep_desk >/dev/null 2>&1 </dev/null &
     sleep 2
     wifi_on
-    if running; then echo "started"; else echo "failed:"; cat $LOG; "$HERE/desk.sh" stop; exit 1; fi
+    if running && grep -q '^ready' $LOG; then echo "started"; else echo "failed:"; cat $LOG; "$HERE/desk.sh" stop; exit 1; fi
 }
 
 case "$1" in

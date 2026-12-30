@@ -7,6 +7,9 @@
 #include <unistd.h>
 #include "wifi.h"
 
+#define NO_FIREWALL 4 // the script says so
+#define NOT_SAFE "Off: the firewall that stops updates is missing"
+
 typedef enum { NOTHING, LOOK, SWITCH, JOIN, FORGET } job_t;
 
 static const char *s_script;
@@ -120,11 +123,12 @@ static void ended(int code)
             snprintf(s_says, sizeof(s_says), "%s", s_on && !s_count ? "No networks here" : "");
         }
     } else if (job == JOIN) {
-        snprintf(s_says, sizeof(s_says), code == 0 ? "Joined %s" : code == 3 ? "That password has a \" or \\ in it, which cannot be used" : "Could not join %s", s_joining);
+        snprintf(s_says, sizeof(s_says), code == 0 ? "Joined %s" : code == NO_FIREWALL ? NOT_SAFE : code == 3 ? "That password has a \" or \\ in it, which cannot be used" : "Could not join %s", s_joining);
         printf("wifi: join %s\n", code == 0 ? "worked" : "failed");
         wifi_look();
     } else if (job == SWITCH) {
-        *s_says = 0;
+        s_on &= code != NO_FIREWALL;
+        snprintf(s_says, sizeof(s_says), "%s", code == NO_FIREWALL ? NOT_SAFE : "");
         if (s_on) {
             wifi_look();
         }

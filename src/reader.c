@@ -7,7 +7,7 @@
 #include <unistd.h>
 #include "reader.h"
 
-static pid_t s_pid;
+static pid_t s_pid, s_stopper = -1;
 static char s_turn_file[48]; // the patch in KOReader writes it
 
 bool reader_start(const char *script, const char *book, int turn)
@@ -35,7 +35,8 @@ bool reader_start(const char *script, const char *book, int turn)
 
 void reader_stop(void)
 {
-    if (fork() == 0) {
+    s_stopper = fork();
+    if (s_stopper == 0) {
         execlp("killall", "killall", "-TERM", "reader.lua", (char *)NULL);
         _exit(127);
     }
@@ -58,11 +59,10 @@ int reader_turned(void)
 int reader_poll(void)
 {
     int status;
-    pid_t ended;
-    do {
-        ended = waitpid(-1, &status, WNOHANG); // reader_stop's helper ends here too
-    } while (ended > 0 && ended != s_pid);
-    if (ended != s_pid) {
+    if (s_stopper > 0 && waitpid(s_stopper, &status, WNOHANG) != 0) {
+        s_stopper = -1;
+    }
+    if (waitpid(s_pid, &status, WNOHANG) != s_pid) {
         return -1;
     }
     return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);

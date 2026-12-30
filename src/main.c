@@ -98,10 +98,10 @@ static void set_alarm(time_t until)
 // beside us, so the screen does not wait for it.
 static void suspend(time_t until)
 {
-    set_alarm(until);
-    if (system("sh " WIFI " off; sync") != 0) {
+    if (system("sh " WIFI " sleep; sync") != 0) {
         fprintf(stderr, "sleep: the Wi-Fi did not answer\n");
     }
+    set_alarm(until); // last, because the line above can take a while
     printf("asleep\n");
     FILE *f = fopen("/sys/power/state", "w");
     if (f) {
@@ -109,7 +109,7 @@ static void suspend(time_t until)
         fclose(f); // comes back when the Kindle is awake
     }
     printf("awake\n");
-    if (system("sh " WIFI " on &") != 0) {
+    if (system("sh " WIFI " wake &") != 0) {
         fprintf(stderr, "awake: the Wi-Fi did not answer\n");
     }
 }
