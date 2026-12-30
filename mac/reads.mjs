@@ -6,10 +6,16 @@ import { parseHTML } from 'linkedom'
 import { marked } from 'marked'
 import { execFile } from 'node:child_process'
 import crypto from 'node:crypto'
+import dns from 'node:dns'
 import fs from 'node:fs'
+import http from 'node:http'
+import https from 'node:https'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { pipeline } from 'node:stream'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
+import zlib from 'node:zlib'
 
 const MAX_PAGE = 10 << 20
 const MAX_PICTURE = 15 << 20
@@ -30,38 +36,93 @@ export function fileName(title, ext) {
     return (s.replace(/\s+/g, ' ').replace(/^[ .]+/, '').slice(0, 80).replace(/[ .]+$/, '') || 'Untitled') + ext
 }
 
-async function get(url, max, type) {
-    let r
-    try {
-        r = await fetch(url, {
-            signal: AbortSignal.timeout(20_000),
-            headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15', Accept: type, 'Accept-Language': 'en' },
-        })
-    } catch (e) {
-        refuse(`the page did not answer (${e.cause?.code ?? e.name})`)
-    }
-    if (!r.ok) refuse(`the page answered ${r.status}`)
-    const parts = []
-    let size = 0
-    for await (const part of r.body) {
-        if ((size += part.length) > max) refuse('it is too big')
-        parts.push(part)
-    }
-    return { bytes: Buffer.concat(parts), url: r.url, type: r.headers.get('content-type') ?? '' }
+// This Mac, its network, and what is no address of a website.
+const NEAR = new net.BlockList()
+for (const [ip, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16], ['224.0.0.0', 3]]) NEAR.addSubnet(ip, bits, 'ipv4')
+for (const [ip, bits] of [['::', 127], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) NEAR.addSubnet(ip, bits, 'ipv6')
+export const isNear = (ip) => NEAR.check(ip, net.isIPv6(ip) ? 'ipv6' : 'ipv4')
+
+/** Looks a name up, and refuses one that leads to our own network. The connection goes to the very address that was checked. */
+function farOnly(host, options, done) {
+    dns.lookup(host, options, (e, found, family) => {
+        const near = !e && [found].flat().some((a) => isNear(a.address ?? a))
+        near ? done(Object.assign(new Error('it leads into your own network'), { refused: true })) : done(e, found, family)
+    })
 }
 
-/** Any picture macOS can open, as a JPEG that leaves room for text on the page. Null when it cannot. */
-async function picture(bytes) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kread-'))
+function ask(url, type, near) {
+    return new Promise((resolve, reject) => {
+        const literal = url.hostname.replace(/^\[|\]$/g, '')
+        if (!/^https?:$/.test(url.protocol) || (!near && net.isIP(literal) && isNear(literal))) return reject(Object.assign(new Error('it leads into your own network'), { refused: true }))
+        const get = url.protocol === 'https:' ? https.get : http.get
+        get(url, {
+            signal: AbortSignal.timeout(20_000), ...(!near && { lookup: farOnly }),
+            headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15', Accept: type, 'Accept-Language': 'en', 'Accept-Encoding': 'gzip, br' },
+        }, resolve).on('error', reject)
+    })
+}
+
+/**
+ * Fetches a page or a picture. A page is written by a stranger, who may name any address in it or send us on
+ * to one, so only `near`, an address that was typed and is on our own network, may lead there.
+ */
+export async function get(address, max, type, near) {
     try {
-        fs.writeFileSync(path.join(dir, 'in'), bytes)
-        await new Promise((ok, no) => execFile('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '75', '-Z', '520', path.join(dir, 'in'), '--out', path.join(dir, 'out.jpg')], { timeout: 15_000 }, (e) => (e ? no(e) : ok())))
-        return fs.readFileSync(path.join(dir, 'out.jpg'))
+        let url = new URL(address)
+        for (let hop = 0; hop < 8; hop++) {
+            const r = await ask(url, type, near)
+            if ([301, 302, 303, 307, 308].includes(r.statusCode) && r.headers.location) {
+                r.destroy()
+                url = new URL(r.headers.location, url)
+                continue
+            }
+            if (r.statusCode < 200 || r.statusCode > 299) {
+                r.destroy()
+                refuse(`the page answered ${r.statusCode}`)
+            }
+            const open = { gzip: zlib.createGunzip, br: zlib.createBrotliDecompress }[r.headers['content-encoding']]
+            const body = open ? pipeline(r, open(), () => {}) : r
+            const parts = []
+            let size = 0
+            for await (const part of body) {
+                if ((size += part.length) > max) refuse('it is too big')
+                parts.push(part)
+            }
+            return { bytes: Buffer.concat(parts), url: url.href, type: r.headers['content-type'] ?? '' }
+        }
+        refuse('the page only sends us on')
+    } catch (e) {
+        throw e.refused ? e : Object.assign(new Error(`the page did not answer (${e.code ?? e.name})`), { refused: true })
+    }
+}
+
+const SIPS = '/usr/bin/sips'
+const MAX_PIXELS = 40e6 // a small file can unfold to many gigabytes
+
+/** Any picture macOS can open, as a JPEG that leaves room for text on the page. Null when it cannot. */
+export async function picture(bytes, signal) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kread-'))
+    const [from, to] = ['in', 'out.jpg'].map((f) => path.join(dir, f))
+    const sips = (...args) => new Promise((ok, no) => execFile(SIPS, args, { timeout: 15_000, signal }, (e, out) => (e ? no(e) : ok(out))))
+    try {
+        fs.writeFileSync(from, bytes)
+        const [w, h] = [...(await sips('-g', 'pixelWidth', '-g', 'pixelHeight', from)).matchAll(/pixel\w+: (\d+)/g)].map((m) => Number(m[1]))
+        if (!(w * h > 0 && w * h <= MAX_PIXELS)) return null
+        await sips('-s', 'format', 'jpeg', '-s', 'formatOptions', '75', '-Z', '520', from, '--out', to)
+        return fs.readFileSync(to)
     } catch {
         return null
     } finally {
         fs.rmSync(dir, { recursive: true, force: true })
     }
+}
+
+/** Does `work` for each of them, `most` at a time. */
+async function each(items, most, work) {
+    const left = [...items.entries()]
+    await Promise.all(Array.from({ length: most }, async () => {
+        for (let next; (next = left.shift()); ) await work(next[1], next[0])
+    }))
 }
 
 function source(img) {
@@ -109,17 +170,17 @@ function clean(root, base) {
     return { body: [...root.childNodes].map(walk).join(''), pictures, heads }
 }
 
-async function epub({ title, by, root, base }) {
+async function epub({ title, by, root, base, near }) {
     const { body, pictures, heads } = clean(root, base)
     if (!body.replace(/<[^>]*>/g, '').trim() && !pictures.length) refuse('there is nothing to read in it')
     const files = {}
-    await Promise.all(pictures.map(async (src, i) => {
+    await each(pictures, 4, async (src, i) => {
         try {
-            const bytes = src.startsWith('data:') ? Buffer.from(src.slice(src.indexOf(',') + 1), /;base64,/.test(src.slice(0, 80)) ? 'base64' : 'utf8') : (await get(src, MAX_PICTURE, 'image/*')).bytes
-            const jpg = await picture(bytes)
+            const bytes = src.startsWith('data:') ? Buffer.from(src.slice(src.indexOf(',') + 1), /;base64,/.test(src.slice(0, 80)) ? 'base64' : 'utf8') : (await get(src, MAX_PICTURE, 'image/*', near)).bytes
+            const jpg = await toJpeg(bytes)
             if (jpg) files[`img/${i + 1}.jpg`] = jpg
         } catch {} // a picture that is gone must not lose the text
-    }))
+    })
     const text = body.replace(/<img src="(img\/\d+\.jpg)"[^>]*\/>/g, (tag, src) => (files[src] ? tag : ''))
     const page = (inner, more = '') => `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>${xml(title)}</title><link rel="stylesheet" href="style.css"/>${more}</head><body>${inner}</body></html>`
     const id = crypto.createHash('sha256').update(title + text).digest('hex').slice(0, 32)
@@ -145,13 +206,18 @@ export async function fromUrl(address) {
     } catch {
         refuse('that is not a web address')
     }
-    const got = await get(url, 60 << 20, 'text/html,application/xhtml+xml,application/pdf,*/*;q=0.5')
-    const last = decodeURIComponent(new URL(got.url).pathname.split('/').pop() || '')
+    const typed = await dns.promises.lookup(url.hostname.replace(/^\[|\]$/g, '')).catch((e) => refuse(`the page did not answer (${e.code})`))
+    const near = isNear(typed.address) // your own server may keep its pictures where it likes
+    const got = await get(url, 60 << 20, 'text/html,application/xhtml+xml,application/pdf,*/*;q=0.5', near)
+    let last = new URL(got.url).pathname.split('/').pop()
+    try {
+        last = decodeURIComponent(last)
+    } catch {} // not in UTF-8: then as it stands
     if (/^application\/(pdf|epub\+zip)/.test(got.type)) {
         const ext = got.type.includes('pdf') ? '.pdf' : '.epub'
         return { name: fileName(path.basename(last, path.extname(last)) || url.hostname, ext), bytes: got.bytes }
     }
-    if (/^text\/(plain|markdown)/.test(got.type)) return fromFile(last || 'Untitled.md', got.bytes)
+    if (/^text\/(plain|markdown)/.test(got.type)) return fromFile(/\.(txt|md|markdown|mdown)$/i.test(last) ? last : (last || 'Untitled') + (got.type.includes('markdown') ? '.md' : '.txt'), got.bytes)
     if (!/html/.test(got.type) || got.bytes.length > MAX_PAGE) refuse('that is not a page to read')
     const charset = /charset=["']?([\w-]+)/i.exec(got.type)?.[1] ?? /<meta[^>]+charset=["']?([\w-]+)/i.exec(got.bytes.subarray(0, 4096).toString('latin1'))?.[1] ?? 'utf-8'
     let html
@@ -165,7 +231,7 @@ export async function fromUrl(address) {
     if (!article?.content) refuse('no article found on that page')
     const { document: inner } = parseHTML(`<!doctype html><html><body>${article.content}</body></html>`)
     const site = article.siteName || new URL(got.url).hostname.replace(/^www\./, '')
-    return epub({ title: (article.title || site).trim(), by: [article.byline?.trim(), site].filter(Boolean).join(', '), root: inner.body, base: got.url })
+    return epub({ title: (article.title || site).trim(), by: [article.byline?.trim(), site].filter(Boolean).join(', '), root: inner.body, base: got.url, near })
 }
 
 /** Text that was pasted. Markdown is welcome; its first heading or line becomes the title. */
@@ -192,25 +258,48 @@ export async function fromFile(name, bytes) {
 }
 
 // --- In its own thread ----------------------------------------------------------------------------
-// A page is written by a stranger. If one ever hangs or fills the memory, only this thread ends.
+// A page is written by a stranger. If one ever hangs or fills the memory, only this thread ends. macOS makes
+// its pictures smaller in processes of their own, which this side starts: two at a time, and none that outlives us.
 
 export const limit = { ms: 45_000 }
+
+let turn = [Promise.resolve(), Promise.resolve()]
+function inTurn(work) {
+    const mine = turn[0].then(work)
+    turn = [turn[1], mine.catch(() => {})]
+    return mine
+}
 
 export function read(kind, ...args) {
     return new Promise((resolve, reject) => {
         const w = new Worker(new URL(import.meta.url), { workerData: { kind, args }, resourceLimits: { maxOldGenerationSizeMb: 512 } })
+        const over = new AbortController()
         const end = (f, v) => {
             clearTimeout(timer)
+            over.abort()
             w.terminate()
             f(v)
         }
         const timer = setTimeout(() => end(reject, Object.assign(new Error('it took too long'), { refused: true })), limit.ms)
-        w.on('message', (m) => (m.why ? end(reject, Object.assign(new Error(m.why), { refused: true })) : end(resolve, { name: m.name, bytes: Buffer.from(m.bytes) })))
+        w.on('message', (m) => (m.picture ? inTurn(() => (over.signal.aborted ? null : picture(m.picture, over.signal))).then((jpg) => over.signal.aborted || w.postMessage({ id: m.id, jpg }))
+            : m.why ? end(reject, Object.assign(new Error(m.why), { refused: true })) : end(resolve, { name: m.name, bytes: Buffer.from(m.bytes) })))
         w.on('error', (e) => end(reject, Object.assign(new Error('that page could not be read'), { refused: true, cause: e })))
     })
 }
 
+const asked = new Map()
+
+/** From the thread, by way of the other side. */
+function toJpeg(bytes) {
+    if (isMainThread) return picture(bytes)
+    return new Promise((resolve) => {
+        asked.set(asked.size + 1, resolve)
+        parentPort.postMessage({ picture: bytes, id: asked.size })
+    })
+}
+
 if (!isMainThread && workerData?.kind) {
+    parentPort.on('message', ({ id, jpg }) => asked.get(id)(jpg && Buffer.from(jpg)))
     const { kind, args } = workerData
     try {
         const { name, bytes } = await { url: fromUrl, text: fromText, file: (n, b) => fromFile(n, Buffer.from(b)) }[kind](...args)
