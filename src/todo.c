@@ -1,9 +1,8 @@
-#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <unistd.h>
+#include "keep.h"
 #include "remind.h"
 #include "todo.h"
 
@@ -83,12 +82,7 @@ static int parse(const char *text, todo_t *out, change_t *waiting, int *waiting_
 
 static void save(void)
 {
-    if (!*s_path) {
-        return;
-    }
-    char tmp[sizeof(s_path) + 4];
-    snprintf(tmp, sizeof(tmp), "%s.new", s_path);
-    FILE *f = fopen(tmp, "w");
+    FILE *f = keep_open(s_path);
     if (f) {
         for (int i = 0; i < s_count; i++) {
             const todo_t *t = &s_todo[i];
@@ -106,9 +100,7 @@ static void save(void)
         for (int i = 0; i < s_new_count; i++) {
             fprintf(f, "new\t%s\t%s\n", s_new[i].key, s_new[i].title);
         }
-    }
-    if (!f || (fflush(f) | fsync(fileno(f)) | fclose(f)) || rename(tmp, s_path) != 0) {
-        fprintf(stderr, "cannot keep the todo in %s: %s\n", s_path, strerror(errno));
+        keep_close(f, s_path);
     }
 }
 

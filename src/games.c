@@ -3,6 +3,7 @@
 #include <string.h>
 #include "draw.h"
 #include "games.h"
+#include "keep.h"
 #include "keys.h"
 
 typedef enum { LIST, DINO, BLOCKS } game_t;
@@ -35,10 +36,10 @@ static int random_below(int n)
 
 static void save(void)
 {
-    FILE *f = *s_path ? fopen(s_path, "w") : NULL;
+    FILE *f = keep_open(s_path);
     if (f) {
         fprintf(f, "%d %d\n", s_best[DINO], s_best[BLOCKS]);
-        fclose(f);
+        keep_close(f, s_path);
     }
 }
 

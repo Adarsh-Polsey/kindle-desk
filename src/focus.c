@@ -2,6 +2,7 @@
 #include <string.h>
 #include "draw.h"
 #include "focus.h"
+#include "keep.h"
 #include "keys.h"
 #include "todo.h"
 
@@ -36,12 +37,12 @@ static int day_of(time_t wall)
 
 static void save(void)
 {
-    FILE *f = *s_path ? fopen(s_path, "w") : NULL;
+    FILE *f = keep_open(s_path);
     if (f) {
         long long end = (long long)s_wall + (s_end - s_now) / 1000;
         fprintf(f, "%d %d %d %d %d %lld %lld %lld\n", s_work_min, s_day, s_rounds, s_phase, s_paused, end, (long long)s_long,
                 (long long)s_left);
-        fclose(f);
+        keep_close(f, s_path);
     }
 }
 

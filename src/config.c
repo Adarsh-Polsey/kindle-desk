@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "config.h"
+#include "keep.h"
 
 #define MOST 12
 
@@ -46,11 +47,11 @@ void config_set(const char *name, int value)
     snprintf(s_have[i].name, sizeof(s_have[i].name), "%s", name);
     s_have[i].value = value;
     s_count = i < s_count ? s_count : i + 1;
-    FILE *f = *s_path ? fopen(s_path, "w") : NULL;
+    FILE *f = keep_open(s_path);
     if (f) {
         for (int k = 0; k < s_count; k++) {
             fprintf(f, "%s %d\n", s_have[k].name, s_have[k].value);
         }
-        fclose(f);
+        keep_close(f, s_path);
     }
 }

@@ -1,9 +1,9 @@
 #include <ctype.h>
-#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "keep.h"
 #include "remind.h"
 
 static remind_t s_have[REMIND_MAX];
@@ -12,16 +12,14 @@ static char s_path[300];
 
 static void save(void)
 {
-    FILE *f = *s_path ? fopen(s_path, "w") : NULL;
+    FILE *f = keep_open(s_path);
     if (!f) {
         return;
     }
     for (int i = 0; i < s_count; i++) {
         fprintf(f, "%lld\t#%s\t%s\n", (long long)s_have[i].at, s_have[i].task, s_have[i].title);
     }
-    if (fclose(f) != 0) {
-        fprintf(stderr, "cannot keep the reminders: %s\n", strerror(errno));
-    }
+    keep_close(f, s_path);
 }
 
 static void put(const remind_t *r)
