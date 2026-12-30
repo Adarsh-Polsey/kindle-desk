@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Todo</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='7' fill='%235E6AD2'/><path d='M7 12.4 10.4 15.6 17 8.6' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side" id="side" aria-label="Lists"></aside>
+  <main>
+    <header class="top">
+      <div class="crumb" id="crumb"></div>
+      <div class="ctrls">
+        <div class="seg" role="group" aria-label="Group by">
+          <button type="button" id="g-list" data-act="group" data-val="list">List</button>
+          <button type="button" id="g-priority" data-act="group" data-val="priority">Priority</button>
+        </div>
+        <button type="button" class="pill" id="hide-done" data-act="hidedone">Hide done</button>
+      </div>
+    </header>
+    <section class="hero" id="hero"></section>
+    <section class="list" id="list"></section>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="/todo.js"></script>
+</body>
+</html>

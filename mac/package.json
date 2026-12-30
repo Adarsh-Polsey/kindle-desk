@@ -1,0 +1,19 @@
+{
+  "name": "kindle-desk-mac",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@mozilla/readability": "0.6.0",
+    "fflate": "0.8.4",
+    "linkedom": "0.18.15",
+    "marked": "18.4.5"
+  },
+  "overrides": {
+    "domutils": ">=4.0.3"
+  }
+}

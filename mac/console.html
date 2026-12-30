@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kindle</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='7' fill='%235E6AD2'/><rect x='7.5' y='5' width='9' height='14' rx='2' fill='none' stroke='white' stroke-width='2'/></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side" id="side" aria-label="Pages"></aside>
+  <main>
+    <header class="top"><div class="crumb"><span>Kindle</span><span class="sep">›</span><span class="cur">Console</span></div></header>
+    <section class="hero"><h1>Kindle</h1><div class="facts" id="facts"></div></section>
+    <div class="desk">
+      <section class="device" id="device" aria-label="The Kindle's screen and buttons">
+        <img class="screen" id="screen" alt="The Kindle's screen">
+        <div class="pages">
+          <button type="button" class="key" data-key="193">Page back</button>
+          <button type="button" class="key" data-key="191">Page on</button>
+        </div>
+        <div class="low">
+          <div>
+            <button type="button" class="key" data-key="158">Back</button>
+            <button type="button" class="key" data-key="29">Keep reading</button>
+          </div>
+          <div class="pad">
+            <i></i><button type="button" class="key" data-type="up" aria-label="Up">↑</button><i></i>
+            <button type="button" class="key" data-type="left" aria-label="Left">←</button><button type="button" class="key mid" data-type="enter" aria-label="Press"></button><button type="button" class="key" data-type="right" aria-label="Right">→</button>
+            <i></i><button type="button" class="key" data-type="down" aria-label="Down">↓</button><i></i>
+          </div>
+          <div>
+            <button type="button" class="key" data-key="139" title="On Home and the Dock: turn the screen">Menu</button>
+            <button type="button" class="key" data-key="102">Home</button>
+          </div>
+        </div>
+        <button type="button" class="key typing" id="typing" aria-pressed="false">Use my keyboard on the Kindle</button>
+      </section>
+      <div class="cards">
+        <section class="card">
+          <h2>Send to Kindle</h2>
+          <form class="in" id="send">
+            <label class="drop" id="drop"><input type="file" id="file" multiple><b>Drop files here</b>, or click to choose<br>EPUB, PDF, Markdown, TXT, HTML, DOCX and more</label>
+            <textarea id="text" placeholder="Paste a web address, or any text or Markdown" aria-label="A web address or text"></textarea>
+            <div class="sendrow"><label><input type="checkbox" id="open" checked> Open it on the Kindle</label><span class="meta" id="sending" role="status"></span><button type="submit" class="btn primary" id="go">Send</button></div>
+          </form>
+        </section>
+        <section class="card">
+          <h2>Reminders<span class="cnt">Tea in 10m, Bank at 18:30, Dentist tomorrow at 9</span></h2>
+          <form class="in" id="remind"><input class="field" id="remind-text" maxlength="120" placeholder="New reminder, with a time at the end" aria-label="New reminder" autocomplete="off"></form>
+          <div id="reminders"></div>
+        </section>
+        <section class="card" id="files"></section>
+      </div>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="/console.js"></script>
+</body>
+</html>

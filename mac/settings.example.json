@@ -1,0 +1,7 @@
+{
+  "start": [
+    "~/Projects/website",
+    "~/Projects/notes"
+  ],
+  "kindle": ["192.168.15.244"]
+}
