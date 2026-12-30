@@ -19,11 +19,12 @@ suite() { # name, command...
 suite ui build/ui-test "$D/screens" &
 suite run python3 test/run.py &
 suite wifi sh test/wifi_test.sh &
+suite desk sh test/desk_test.sh &
 suite mac node test/mac_test.mjs &
 wait
-for t in ui run wifi mac; do echo "$t: $(grep -c ^PASS "$D/$t") pass, $(grep -c ^FAIL "$D/$t") fail"; done
+for t in ui run wifi desk mac; do echo "$t: $(grep -c ^PASS "$D/$t") pass, $(grep -c ^FAIL "$D/$t") fail"; done
 echo "pictures and logs: $D"
-for t in ui run wifi mac; do
+for t in ui run wifi desk mac; do
     if grep -q ^FAIL "$D/$t"; then
         bad=1
         echo "--- $t" && grep -A3 ^FAIL "$D/$t" && echo "..." && tail -n 15 "$D/$t"

@@ -2,20 +2,21 @@
 # Runs on the Kindle: desk.sh start | stop | restart | status
 # start hides Amazon's reader and gives the screen to desk; stop brings the reader back.
 # Nothing is set to run at boot, so a restart of the Kindle also brings the reader back.
-PATH=/usr/sbin:/sbin:/usr/bin:/bin
+PATH=${DESK_TEST_PATH:+$DESK_TEST_PATH:}/usr/sbin:/sbin:/usr/bin:/bin
 HERE="$(cd "$(dirname "$0")" && pwd)"
-DIR=/tmp/desk
+DIR=${DESK_TEST_DIR:-/tmp/desk}
+INIT=${DESK_TEST_PATH:-/etc/init.d}
 PID=$DIR/pid
 LOG=$DIR/log
 
-WIFI_PID=/tmp/desk-wifid.pid
+WIFI_PID=$DIR-wifid.pid
 
 # Joins a network the Kindle already knows. Its Wi-Fi program normally insists on reaching
 # Amazon, which the firewall blocks: -n drops that check, -p keeps the radio awake, so the Mac can always reach us.
 wifi_on() {
     sh "$HERE/wifi.sh" check || return
     [ -f $WIFI_PID ] && kill -0 "$(cat $WIFI_PID)" 2>/dev/null && return
-    /etc/init.d/wifid stop >/dev/null 2>&1
+    $INIT/wifid stop >/dev/null 2>&1
     n=0; while pidof wifid >/dev/null && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done
     /usr/sbin/wifid -f -n -p >/dev/null 2>&1 </dev/null &
     echo $! >$WIFI_PID
@@ -30,7 +31,7 @@ wifi_off() {
     kill "$(cat $WIFI_PID)" 2>/dev/null
     n=0; while pidof wifid >/dev/null && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done
     rm -f $WIFI_PID
-    /etc/init.d/wifid start >/dev/null 2>&1
+    $INIT/wifid start >/dev/null 2>&1
     n=0
     while [ $n -lt 20 ]; do
         sleep 1
@@ -41,35 +42,55 @@ wifi_off() {
     echo "the Wi-Fi radio did not switch off"
 }
 
-# The program, and again when it crashes, up to five times. `stop` ends it with 0, which ends this too.
+up() { cut -d. -f1 /proc/uptime 2>/dev/null || echo 0; }
+
+# The program, and again when it crashes. After five crashes in a row the Kindle's own reader comes back.
+# `stop` ends the program with 0, which ends this too.
 keep_desk() {
-    n=0
-    while [ $n -lt 5 ]; do
+    crashes=0
+    while [ $crashes -lt 5 ]; do
+        began=$(up)
         $DIR/desk >>$LOG 2>&1 </dev/null &
-        echo $! >$PID
-        wait $! && break
+        me=$!
+        echo $me >$PID
+        wait $me && return
         echo "it ended with $?" >>$LOG
         sleep 2
-        [ -f $PID ] || break
-        n=$((n + 1))
+        [ "$(cat $PID 2>/dev/null)" = $me ] || return # stopped meanwhile, or started anew
+        close_book # it outlives the program, and would take the buttons
+        [ $(($(up) - began)) -gt 600 ] && crashes=0
+        crashes=$((crashes + 1))
     done
+    echo "five crashes in a row" >>$LOG
+    give_back
 }
 
 running() { [ -f $PID ] && kill -0 "$(cat $PID)" 2>/dev/null; }
 
+# Home makes it save the page.
+close_book() {
+    pidof reader.lua >/dev/null || return
+    echo "send 102" >/proc/keypad
+    n=0; while pidof reader.lua >/dev/null && [ $n -lt 8 ]; do sleep 1; n=$((n + 1)); done
+    killall -TERM reader.lua 2>/dev/null
+}
+
 stop_desk() {
-    # An open book first: Home makes it save the page.
-    if pidof reader.lua >/dev/null; then
-        echo "send 102" >/proc/keypad
-        n=0; while pidof reader.lua >/dev/null && [ $n -lt 8 ]; do sleep 1; n=$((n + 1)); done
-        killall -TERM reader.lua 2>/dev/null
-    fi
+    close_book
     if running; then
         kill "$(cat $PID)"
         n=0; while running && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done
         running && { echo "it does not stop"; exit 1; }
     fi
     rm -f $PID
+}
+
+# Everything as it was before `start`.
+give_back() {
+    stop_desk
+    wifi_off
+    lipc-set-prop com.lab126.powerd preventScreenSaver 0
+    $INIT/framework start >/dev/null 2>&1 </dev/null &
 }
 
 start_desk() {
@@ -80,13 +101,14 @@ start_desk() {
     set -a
     [ -f "$HERE/settings" ] && . "$HERE/settings"
     set +a
-    /etc/init.d/framework stop >/dev/null 2>&1
+    $INIT/framework stop >/dev/null 2>&1
     lipc-set-prop com.lab126.powerd preventScreenSaver 1
     cd /
     : >$LOG
     keep_desk >/dev/null 2>&1 </dev/null &
     sleep 2
     wifi_on
+    n=0; while ! grep -q '^ready' $LOG && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done
     if running && grep -q '^ready' $LOG; then echo "started"; else echo "failed:"; cat $LOG; "$HERE/desk.sh" stop; exit 1; fi
 }
 
@@ -94,10 +116,7 @@ case "$1" in
 start) start_desk ;;
 restart) stop_desk; start_desk ;;
 stop)
-    stop_desk
-    wifi_off
-    lipc-set-prop com.lab126.powerd preventScreenSaver 0
-    /etc/init.d/framework start >/dev/null 2>&1 </dev/null &
+    give_back
     echo "stopped; the reader is starting"
     ;;
 status)
