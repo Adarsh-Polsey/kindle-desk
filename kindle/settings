@@ -1,0 +1,3 @@
+# Read by desk.sh start. The program's own defaults are in src/main.c.
+DESK_NAME=             # who Home greets; empty for nobody
+DESK_SET_CLOCK=1       # take the time from the Mac: the firewall blocks internet time

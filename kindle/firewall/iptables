@@ -1,0 +1,38 @@
+
+*filter
+:INPUT DROP [0:0]
+:FORWARD ACCEPT [0:0]
+:OUTPUT ACCEPT [0:0]
+
+# TCP handling. Allow incoming TCP TPH on WAN
+-A INPUT -i ppp0 -p tcp -m tcp --dport 40317 -j ACCEPT 
+-A INPUT -i ppp0 -p tcp -m state --state RELATED,ESTABLISHED -j ACCEPT 
+-A INPUT -i wlan0 -p tcp -m state --state RELATED,ESTABLISHED -j ACCEPT 
+
+# UDP Handling. Only allow device initiated connections.
+-A INPUT -i wlan0 -p udp -m state --state ESTABLISHED -j ACCEPT 
+-A INPUT -i ppp0 -p udp -m state --state ESTABLISHED -j ACCEPT 
+
+# Loopback. All traffic allowed.
+-A INPUT -i lo -s 127.0.0.1 -j ACCEPT
+-A OUTPUT -o lo -d 127.0.0.1 -j ACCEPT
+
+# Usbnet. All traffic allowed.
+-A INPUT -i usb0 -j ACCEPT 
+
+# ICMP. Allow only responses to local connections
+-A INPUT -p icmp -m state --state RELATED,ESTABLISHED -j ACCEPT 
+
+# Ours: over Wi-Fi, only devices on the same private network. Amazon cannot be reached, so it cannot
+# send a system update that removes the jailbreak. The Mac helper dials in on 9101. That line is
+# encrypted, and a caller without the key is refused.
+-A INPUT -i wlan0 -s 10.0.0.0/8 -p tcp -m tcp --dport 9101 -j ACCEPT
+-A INPUT -i wlan0 -s 172.16.0.0/12 -p tcp -m tcp --dport 9101 -j ACCEPT
+-A INPUT -i wlan0 -s 192.168.0.0/16 -p tcp -m tcp --dport 9101 -j ACCEPT
+-A OUTPUT -o wlan0 -p udp -m udp --dport 67 -j ACCEPT
+-A OUTPUT -o wlan0 -d 10.0.0.0/8 -j ACCEPT
+-A OUTPUT -o wlan0 -d 172.16.0.0/12 -j ACCEPT
+-A OUTPUT -o wlan0 -d 192.168.0.0/16 -j ACCEPT
+-A OUTPUT -o wlan0 -j DROP
+
+COMMIT
