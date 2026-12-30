@@ -388,6 +388,9 @@ function main() {
         if (line && viewing === id && text !== viewed) line.send((viewed = text))
     }
 
+    // A word that the menu bar shows. SwiftBar runs what stands behind a "|", so nothing but letters may come through.
+    const word = (s) => (/^[A-Za-z0-9 ]{1,20}$/.test(s ?? '') ? s : '')
+
     const refused = (why) => Object.assign(new Error(why), { refused: true })
 
     // --- What the Kindle sends
@@ -422,7 +425,7 @@ function main() {
         if (kind === 'now') {
             const [battery, charging, free, screen, address, turned, focus, minutes] = words
             const was = now.focus
-            now = { battery: Number(battery), charging: charging === '1', free: Number(free), screen, address, turned: Number(turned), focus, minutes: Number(minutes) }
+            now = { battery: Number(battery), charging: charging === '1', free: Number(free), screen: word(screen), address, turned: Number(turned), focus: word(focus), minutes: Number(minutes) }
             focusNews(was)
             if (address !== last && isPrivate(address ?? '')) fs.writeFileSync(config.place, (last = address) + '\n')
         } else if (kind === 'files') {

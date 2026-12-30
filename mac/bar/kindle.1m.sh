@@ -12,24 +12,26 @@
 WEB=http://localhost:9103
 SELF="${SWIFTBAR_PLUGIN_PATH:-$0}"
 KEYS="$HOME/Applications/Kindle Keys.app"
-AWAKE=/tmp/kindle-awake.pid
+MINE="$(getconf DARWIN_USER_TEMP_DIR)" # nobody else on this Mac can write there
+ANSWER="${MINE}kindle-bar.answer"
+AWAKE="${MINE}kindle-awake.pid"
 BROWSER="Brave Browser" # or another one built on Chromium, such as "Google Chrome"
 
-post() { curl -s -m "${3:-60}" -o /tmp/kindle-bar.answer -w '%{http_code}' -X POST -H "Origin: $WEB" "$WEB$1" --data-binary "$2"; }
+post() { curl -s -m "${3:-60}" -o "$ANSWER" -w '%{http_code}' -X POST -H "Origin: $WEB" "$WEB$1" --data-binary "$2"; }
 say() { osascript -e 'on run a' -e 'display notification (item 1 of a) with title "Kindle"' -e 'end run' -- "$1" >/dev/null 2>&1; }
 # Sends something to read, and says how it went.
 read_it() {
     code=$(post "$1" "$2")
-    if [ "$code" = 200 ]; then say "$(jq -r '.name | sub("\\.epub$"; "")' /tmp/kindle-bar.answer) is on the Kindle"
+    if [ "$code" = 200 ]; then say "$(jq -r '.name | sub("\\.epub$"; "")' "$ANSWER") is on the Kindle"
     elif [ "$code" = 000 ]; then say "The Mac helper is not running"
-    else say "Not sent: $(cat /tmp/kindle-bar.answer)"; fi
+    else say "Not sent: $(cat "$ANSWER")"; fi
 }
 send_text() {
     if [[ "$1" =~ ^https?://[^[:space:]]+$ ]]; then read_it /read "$(jq -n --arg url "$1" '{url: $url, open: true}')"
     elif [ -n "${1//[[:space:]]/}" ]; then read_it /read "$(jq -n --arg text "$1" '{text: $text, open: true}')"
     else say "There is nothing to send"; fi
 }
-awake() { [ -f $AWAKE ] && kill -0 "$(cat $AWAKE)" 2>/dev/null; }
+awake() { [ -f "$AWAKE" ] && [[ "$(ps -o comm= -p "$(cat "$AWAKE")" 2>/dev/null)" = *caffeinate ]]; }
 
 case "$1" in
 key)
@@ -62,15 +64,18 @@ task)
     if [[ "$t" =~ (^|[[:space:]])(in|at)[[:space:]]+[0-9][0-9:]*[[:space:]]*(am|pm|h|hr|hours?|m|mins?|minutes?|h[0-9]+)?\.?$ ]]; then # the Kindle keeps those
         code=$(post /kindle "$(jq -n --arg text "$t" '{do: "remind", text: $text}')" 8)
         [ "$code" = 204 ] && { say "Reminder set: $t"; exit; }
-        [ "$code" = 000 ] || { say "Not set: $(cat /tmp/kindle-bar.answer)"; exit; }
+        [ "$code" = 000 ] || { say "Not set: $(cat "$ANSWER")"; exit; }
     fi
     code=$(post /change "$(jq -n --arg text "$t" '{do: "quick", text: $text}')" 5)
-    [ "$code" = 204 ] || say "Not added: $(cat /tmp/kindle-bar.answer)"
+    [ "$code" = 204 ] || say "Not added: $(cat "$ANSWER")"
     exit ;;
 awake)
-    if awake; then kill "$(cat $AWAKE)"; rm -f $AWAKE; else nohup caffeinate -i >/dev/null 2>&1 & echo $! >$AWAKE; fi
+    if awake; then kill "$(cat "$AWAKE")"; rm -f "$AWAKE"; else nohup caffeinate -i >/dev/null 2>&1 & echo $! >"$AWAKE"; fi
     exit ;;
 esac
+
+# What comes from the Kindle is only shown: SwiftBar would run what stands behind a "|".
+shown() { tr -d '|\n' <<<"$1"; }
 
 item() { # title, options, then what to do
     local title="$1" more="$2" n=1 p=""
@@ -82,7 +87,7 @@ item() { # title, options, then what to do
 now=$(curl -s -m 2 "$WEB/state")
 here=$(jq -r '.kindle.here' <<<"$now" 2>/dev/null)
 if [ "$here" = true ]; then
-    focus=$(jq -r .kindle.focus <<<"$now"); left=$(jq -r .kindle.minutes <<<"$now")
+    focus=$(jq -r .kindle.focus <<<"$now"); left=$(jq -r ".kindle.minutes | numbers" <<<"$now")
     case "$focus" in
     work) echo "$left | sfimage=timer" ;;
     break) echo "$left | sfimage=cup.and.saucer.fill" ;;
@@ -91,7 +96,7 @@ if [ "$here" = true ]; then
     *) echo "| sfimage=book.closed.fill" ;;
     esac
     echo "---"
-    jq -r '.kindle | "\(.battery)%\(if .charging then ", charging" else "" end), showing \(.screen)"' <<<"$now"
+    shown "$(jq -r '.kindle | "\(.battery)%\(if .charging then ", charging" else "" end)\(if .screen == "" then "" else ", showing \(.screen)" end)"' <<<"$now")"; echo
     echo "---"
     case "$focus" in
     work | break) item "Pause focus, $left min left" "sfimage=pause.circle shortcut=CTRL+OPTION+F" focus ;;

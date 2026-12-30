@@ -26,7 +26,9 @@ fi
 bar_folder() { defaults read com.ameba.SwiftBar PluginDirectory 2>/dev/null; }
 
 install_helper() {
-    [ -d "$HERE/node_modules" ] || (cd "$HERE" && npm ci --ignore-scripts --no-audit --no-fund) || exit 1
+    # Again after an update that changed what it needs.
+    [ "$HERE/node_modules/.package-lock.json" -nt "$HERE/package-lock.json" ] || (cd "$HERE" && npm ci --ignore-scripts --no-audit --no-fund) || exit 1
+    mkdir -p "$(dirname "$PLIST")" "$(dirname "$LOG")"
     # AbandonProcessGroup: a Claude session it started stays when the helper restarts.
     cat >"$PLIST" <<P
 <?xml version="1.0" encoding="UTF-8"?>
