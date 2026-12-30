@@ -1,0 +1,76 @@
+# How it works
+
+```
+ Kindle                                       Mac
+ ┌──────────────────────────────┐             ┌──────────────────────────────┐
+ │ desk (C, one static program) │  port 9101  │ helper.mjs (Node)            │
+ │   screen, buttons, todo copy │◄────────────┤   the todo, Claude's list    │
+ │   KOReader, only for pages   │  encrypted  │   the console, port 9103     │
+ └──────────────────────────────┘             └──────────────────────────────┘
+```
+
+The Mac dials the Kindle, over the cable or Wi-Fi. While the Kindle is alone it says "here I am" on UDP 9102 every 5
+seconds, which finds it at a new address. The Mac also remembers the last one, because not every Wi-Fi passes that on.
+
+## What the two may say to each other
+
+- **The line is encrypted and authenticated**, with a 32-byte key that both sides hold. `src/link.h` has the rules.
+  Nothing on the network can dial the Mac.
+- **The Kindle can only ask.** To start Claude in a folder of the settings, by its number. To look into one session. To
+  add, tick, move or delete a task. To say when a reminder is set or rings. It cannot send a command, type to
+  Claude, or approve anything.
+- A start runs `claude --remote-control` in the tmux session `kindle-<folder>`. Take it over on your phone, or with
+  `tmux attach -t kindle-<folder>`.
+- The console listens on 127.0.0.1 only. It checks the `Host` and `Origin` of a request, so another website in your
+  browser cannot use it.
+
+When both change the same task while they are apart, the Kindle's change wins.
+
+## On the Kindle
+
+| File | Does |
+| --- | --- |
+| `main.c` | the loop: waits for buttons, the line and the clock; sleep |
+| `ui.c` | the screens, and which button does what |
+| `dash.c`, `view.c`, `todo.c`, `task.c` | the lists, a look into a session, the todo and a task's menu |
+| `dock.c`, `focus.c`, `remind.c`, `games.c` | the Dock, the timer, reminders, the games |
+| `settings.c`, `wifi.c`, `board.c`, `config.c` | Settings, joining a network, the keyboard on the screen, what was chosen |
+| `draw.c`, `icons.c`, `fb.c` | drawing, and the e-ink screen, which refreshes only what changed |
+| `keys.c`, `power.c` | the buttons, the battery |
+| `reader.c`, `files.c` | starts KOReader, keeps the books folder |
+| `link.c`, `mac.c` | the encrypted line, and what is said on it |
+
+It lives in `/mnt/us/desk/`: the program, `desk.sh` and two more scripts, `settings`, `key`, and what it remembers
+(`todo`, `reminders`, `focus`, `scores`, `look`). `desk.sh start` copies the program to memory, stops Amazon's reader
+and starts ours. Nothing runs at boot.
+
+**Wi-Fi.** The Kindle's own Wi-Fi program drops a network that cannot reach Amazon. `desk.sh` starts it with `-n`,
+which ends that check, and `-p`, which keeps the radio awake. The clock comes from the Mac, because the firewall also
+blocks internet time.
+
+**Sleep** is the real one, with the Wi-Fi off. The clock chip wakes the Kindle for a reminder.
+
+## KOReader, unseen
+
+KOReader draws the pages and does nothing else. `kindle/koreader/2-desk.lua` is a user patch that KOReader loads by
+itself. It gives the buttons their meaning, brings our menu, and keeps away KOReader's own menus, add-ons, file
+manager, messages and Wi-Fi switch. KOReader itself is not changed.
+
+`read.sh` starts it directly and not through `koreader.sh`, so a book opens in about four seconds. How far you are
+comes from the notes KOReader keeps beside each book. Close a book with a button and not with a signal, which loses
+the page.
+
+There is no KOReader for the Mac's processor to try this with, so changes to the patch are tried on the Kindle.
+
+## On the Mac
+
+| File | Does |
+| --- | --- |
+| `helper.mjs` | the line to the Kindle, Claude's sessions, starting one |
+| `todo.mjs` | the todo, one JSON file |
+| `site.mjs`, `console.*`, `todo.*`, `app.css` | the console and the todo's page |
+| `reads.mjs` | turns a web page or Markdown into a small EPUB, in a thread of its own with a time limit |
+| `bar/kindle.1m.sh`, `bar/keys.swift` | the menu bar item, and the window that passes on what you type |
+
+What is yours is in `~/.config/kindle-desk/`: `settings.json`, `todo.json`, `key`, and the Kindle's last address.
+`settings.json` can also set `claude`, `tmux`, `shell` and the ports; `loadSettings` in `helper.mjs` has the defaults.
