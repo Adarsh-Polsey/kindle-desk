@@ -1,10 +1,12 @@
 // Checks the screens at chosen times: build/ui-test <empty folder>. Leaves a picture of each.
 #include <fcntl.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <time.h>
 #include <unistd.h>
 #include "dash.h"
 #include "draw.h"
@@ -920,7 +922,8 @@ static void tasks(ui_config_t config)
     save("task-rings");
     ui_key(KEY_BACK_BUTTON);
     check("Back: again in 10 minutes", remind_count() == 1 && remind_at(0)->at == AT(13, 45) && todo_at(0)->state == 'o');
-    ui_tick(now += 10 * M, AT(13, 45));
+    ui_tick(now += 6 * M, AT(13, 41));
+    ui_tick(now += 4 * M, AT(13, 45));
     ui_key(KEY_MENU_BUTTON);
     check("Menu: quiet, and the task stays", remind_count() == 0 && todo_at(0)->state == 'o' && !strcmp(ui_where(), "Dock") && config_get("turned", 0) == 0);
     ui_type("t");
@@ -1357,6 +1360,22 @@ static void alone(ui_config_t config)
     power_open(bat, NULL);
 }
 
+// Settings, Wi-Fi, and the first new network, up to its password.
+static void open_settings_network(void)
+{
+    ui_key(KEY_MENU_BUTTON);
+    ui_key(KEY_DOWN_ARROW);
+    ui_key(KEY_PRESS);
+    for (int i = 0; i < 60; i++) {
+        usleep(10000);
+        ui_tick(160 + i / 2, AT(13, 6));
+    }
+    ui_key(KEY_DOWN_ARROW);
+    ui_key(KEY_DOWN_ARROW);
+    ui_key(KEY_DOWN_ARROW);
+    ui_key(KEY_PRESS);
+}
+
 static void settings(ui_config_t config)
 {
     char look[300], script[300];
@@ -1419,6 +1438,15 @@ static void settings(ui_config_t config)
         ui_type((char[2]) { *c, 0 });
     }
     save("password-typed");
+    ui_focus(false);
+    ui_key(KEY_HOME_BUTTON);
+    save("home-after-password");
+    check("the timer is back at the edge after a password was left", draw_px[40 * W + W / 2 - 40] == INK || draw_px[31 * W + W / 2 - 40] == INK);
+    ui_focus(true);
+    open_settings_network();
+    for (const char *c = "wrong"; *c; c++) {
+        ui_type((char[2]) { *c, 0 });
+    }
     ui_type("enter");
     for (int i = 0; i < 100; i++) {
         usleep(10000);
@@ -1735,6 +1763,171 @@ static void books(ui_config_t config)
     close(fd);
 }
 
+// What went wrong once, or nearly did.
+static void asleep_with_reminders(ui_config_t config)
+{
+    char path[300], charging[300], bat[300], look[300];
+    const int64_t M = 60000;
+    int64_t now = 0;
+    snprintf(path, sizeof(path), "%s/reminders-asleep", s_dir);
+    snprintf(look, sizeof(look), "%s/look-asleep", s_dir);
+    snprintf(bat, sizeof(bat), "%s/battery", s_dir);
+    set_file("charging-now", "0", charging, sizeof(charging));
+    power_open(bat, charging);
+    config.remind = path;
+    config.look = look;
+    config.ask = on_tell;
+    config.suspend = on_suspend;
+    s_slept = 0;
+    ui_init(&config, now, AT(13, 0));
+    ui_remind("Tea at 13:30");
+    ui_remind("Rice at 13:30");
+    ui_remind("Late at 20:00");
+    ui_tick(now = 30 * M, AT(13, 30));
+    check("a reminder is seen, however long nobody touched the Kindle", s_slept == 0 && remind_due(AT(13, 30)));
+    ui_tick(now = 39 * M, AT(13, 39));
+    check("for ten minutes", s_slept == 0);
+    ui_tick(now = 40 * M, AT(13, 40));
+    check("then all that are due come later, and the alarm is ahead", s_slept == 1 && s_until == AT(13, 50) && !remind_due(AT(13, 49)));
+    time_t wall = AT(13, 50);
+    for (int i = 0; i < 2; i++) {
+        ui_tick(now += 1000, wall);
+        ui_tick(now += 10 * M, wall += 600);
+        wall = s_until;
+    }
+    check("three times", s_slept == 3 && s_until == AT(14, 30));
+    ui_tick(now += 1000, AT(14, 30));
+    ui_tick(now += 10 * M, AT(14, 40));
+    check("and then they let it sleep until the next one", s_slept == 4 && s_until == AT(20, 0) && remind_due(AT(14, 40)));
+    *s_heard = 0;
+    ui_tick(now += 1000, AT(20, 0));
+    check("which still rings", heard("due\tLate;") && remind_count() == 3);
+    ui_key(KEY_PRESS);
+    ui_key(KEY_PRESS);
+    ui_key(KEY_PRESS);
+    check("and all of them wait to be answered", remind_count() == 0);
+
+    ui_focus(false);
+    ui_remind("Tea in 1m");
+    ui_tick(now += M, AT(20, 1));
+    ui_tick(now += 11 * M, AT(20, 12));
+    check("with the timer on it stays awake for it", s_slept == 4);
+    ui_focus(true);
+    ui_init(&config, now, AT(20, 12));
+    ui_key(KEY_PRESS);
+
+    // Two at the same time are still two.
+    ui_remind("One at 21:00");
+    ui_remind("Two at 21:00");
+    ui_unremind(remind_at(1)->number);
+    check("the Mac removes the one it means", remind_count() == 1 && !strcmp(remind_at(0)->title, "One"));
+    ui_unremind(12345);
+    check("and no other", remind_count() == 1);
+    remind_remove(0);
+
+    // The list goes on while a task beyond the first 60 has a reminder.
+    char many[8000] = HOME_LINE "todos\n";
+    for (int i = 1; i <= TODO_MAX; i++) {
+        snprintf(many + strlen(many), sizeof(many) - strlen(many), "todo\to0\tTask %d\tWork\t%d\n", i, i);
+    }
+    ui_mac(many);
+    ui_remind_task("60", 90);
+    char *last = strstr(many, "todo\to0\tTask 60");
+    strcpy(last, "also\t600\nalso\t60\nalso\t61\n");
+    ui_mac(many);
+    check("a task that no longer fits keeps its reminder", remind_find("60") >= 0);
+    strcpy(last, "also\t600\n");
+    ui_mac(many);
+    check("one that is done loses it", remind_find("60") < 0);
+
+    // The choice stays with its task when something comes above it.
+    ui_mac(HOME_LINE TODOS);
+    ui_type("t");
+    ui_key(KEY_DOWN_ARROW);
+    ui_remind("Milk at 22:00");
+    ui_key(KEY_PRESS);
+    check("the choice stays with its task", todo_at(0)->state == 'p' && todo_at(1)->state == 'd' && todo_at(2)->state == 'o');
+    remind_remove(0);
+
+    // Typed while the Mac is away, more than there is room for.
+    ui_mac(NULL);
+    ui_type("h");
+    ui_type("t");
+    int before = todo_open_count(), typed = 0;
+    ui_key(KEY_RIGHT_ARROW);
+    ui_type(" ");
+    ui_type("enter");
+    check("a blank is no task", todo_open_count() == before && !strcmp(ui_where(), "Todo"));
+    for (; typed < 60; typed++) {
+        ui_key(KEY_RIGHT_ARROW);
+        type(" Later");
+        ui_type("enter");
+        if (todo_open_count() == before + typed || strcmp(todo_at(0)->title, "Later") != 0) {
+            break;
+        }
+        if (!strcmp(board_text(), " Later") && typed == 40) {
+            break;
+        }
+    }
+    save("todo-full");
+    check("forty wait for the Mac, and the next one is not lost", typed == 40 && !strcmp(board_text(), " Later"));
+    ui_key(KEY_BACK_BUTTON);
+    ui_key(KEY_HOME_BUTTON);
+    power_open(bat, NULL);
+}
+
+static void names(void)
+{
+    // Two books of one name keep their notes in one folder.
+    char path[400];
+    put_book("Dune.epub", 100);
+    put_book("Dune.pdf", 100);
+    write_notes("Dune.sdr/metadata.epub.lua", "0.5", 100);
+    write_notes("Dune.sdr/metadata.epub.lua.old", "0.4", 100);
+    write_notes("Dune.sdr/metadata.pdf.lua", "0.7", 100);
+    files_remove("Dune.epub");
+    snprintf(path, sizeof(path), "%s/books/Dune.sdr/metadata.pdf.lua", s_dir);
+    check("deleting a book leaves the notes of another", access(path, F_OK) == 0);
+    snprintf(path, sizeof(path), "%s/books/Dune.sdr/metadata.epub.lua.old", s_dir);
+    check("and takes all of its own", access(path, F_OK) != 0);
+    files_remove("Dune.pdf");
+    snprintf(path, sizeof(path), "%s/books/Dune.sdr", s_dir);
+    check("the last one takes the folder", access(path, F_OK) != 0);
+
+    // More books than the list holds.
+    static book_t few[3];
+    check("a full list keeps the first ones", files_books(few, 3) == 3 && !strcmp(few[0].name, LAST) && few[0].percent == 12 && !few[1].read &&
+                                                  few[1].added >= few[2].added);
+
+    // Titles from other languages.
+    char title[] = "Émile Zola, œuvres complètes", cut[] = "ééééééééééééééé";
+    float e = (float)draw_width(FONT_TEXT, "eeeeeeeeee", 40);
+    float accents = (float)draw_width(FONT_TEXT, "éééééééééé", 40), loose = (float)draw_width(FONT_TEXT, "e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301", 40);
+    check("a letter with an accent is one letter", fabsf(e - accents) < e / 20 && loose == e);
+    check("a script the font lacks becomes question marks", draw_width(FONT_TEXT, "漢字", 40) == draw_width(FONT_TEXT, "??", 40));
+    check("half a letter at the end is left out", draw_width(FONT_TEXT, "ab\xC3", 40) == draw_width(FONT_TEXT, "ab", 40));
+    draw_cut(FONT_TEXT, cut, 40, 200);
+    size_t n = strlen(cut);
+    check("cutting keeps letters whole", draw_width(FONT_TEXT, cut, 40) <= 200 && n > 5 && !strcmp(cut + n - 3, "...") && n % 2 == 1);
+    draw_clear();
+    draw_text(FONT_BOLD, title, 40, 0, LEFT, 40, 200, 520, INK);
+    save("accents");
+
+    // The Mac's time zone.
+    time_t at = AT(20, 0);
+    struct tm t;
+    config_zone(330);
+    localtime_r(&at, &t);
+    check("a zone east of London", t.tm_hour == 1 && t.tm_min == 30 && t.tm_mday == 31);
+    config_zone(-210);
+    localtime_r(&at, &t);
+    check("and one west of it", t.tm_hour == 16 && t.tm_min == 30);
+    config_zone(100000);
+    check("nonsense is no zone", config_get("zone", 0) == -210);
+    setenv("TZ", "UTC0", 1);
+    tzset();
+}
+
 int main(int argc, char **argv)
 {
     char fb[300], bat[300], reader[300];
@@ -1807,6 +2000,8 @@ int main(int argc, char **argv)
     settings(config);
     reminders(config);
     books(config);
+    asleep_with_reminders(config);
+    names();
     typing(config);
     games();
     ui_init(&config, 0, AT(13, 6));
