@@ -24,7 +24,7 @@ seconds, which finds it at a new address. The Mac also remembers the last one, b
 - The console listens on 127.0.0.1 only. It checks the `Host` and `Origin` of a request, so another website in your
   browser cannot use it. It loads nothing from the internet.
 - A web page that you send is fetched by the Mac. Its pictures and redirects may not lead into your own network, unless
-  the page is there itself.
+  you typed a local address yourself: a number, `localhost`, or a name that ends in `.local` or has no dot.
 
 When both change the same task while they are apart, the Kindle's change wins.
 

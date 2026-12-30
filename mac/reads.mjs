@@ -73,7 +73,7 @@ export async function get(address, max, type, near) {
             const r = await ask(url, type, near)
             if ([301, 302, 303, 307, 308].includes(r.statusCode) && r.headers.location) {
                 r.destroy()
-                url = new URL(r.headers.location, url)
+                url = new URL(Buffer.from(r.headers.location, 'latin1').toString(), url) // some send é as it is
                 continue
             }
             if (r.statusCode < 200 || r.statusCode > 299) {
@@ -101,10 +101,11 @@ const MAX_PIXELS = 40e6 // a small file can unfold to many gigabytes
 
 /** Any picture macOS can open, as a JPEG that leaves room for text on the page. Null when it cannot. */
 export async function picture(bytes, signal) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kread-'))
-    const [from, to] = ['in', 'out.jpg'].map((f) => path.join(dir, f))
+    let dir
     const sips = (...args) => new Promise((ok, no) => execFile(SIPS, args, { timeout: 15_000, signal }, (e, out) => (e ? no(e) : ok(out))))
     try {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kread-'))
+        const [from, to] = ['in', 'out.jpg'].map((f) => path.join(dir, f))
         fs.writeFileSync(from, bytes)
         const [w, h] = [...(await sips('-g', 'pixelWidth', '-g', 'pixelHeight', from)).matchAll(/pixel\w+: (\d+)/g)].map((m) => Number(m[1]))
         if (!(w * h > 0 && w * h <= MAX_PIXELS)) return null
@@ -113,7 +114,7 @@ export async function picture(bytes, signal) {
     } catch {
         return null
     } finally {
-        fs.rmSync(dir, { recursive: true, force: true })
+        if (dir) fs.rmSync(dir, { recursive: true, force: true })
     }
 }
 
@@ -206,8 +207,10 @@ export async function fromUrl(address) {
     } catch {
         refuse('that is not a web address')
     }
-    const typed = await dns.promises.lookup(url.hostname.replace(/^\[|\]$/g, '')).catch((e) => refuse(`the page did not answer (${e.code})`))
-    const near = isNear(typed.address) // your own server may keep its pictures where it likes
+    // Your own server may keep its pictures where it likes. It has to show in what was typed: whoever has a name on
+    // the internet decides where it leads, and could answer differently each time.
+    const host = url.hostname.replace(/^\[|\]$/g, '')
+    const near = net.isIP(host) ? isNear(host) : /^[^.]+$|\.(local|localhost)$/i.test(host)
     const got = await get(url, 60 << 20, 'text/html,application/xhtml+xml,application/pdf,*/*;q=0.5', near)
     let last = new URL(got.url).pathname.split('/').pop()
     try {

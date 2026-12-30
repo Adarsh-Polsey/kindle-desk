@@ -3,6 +3,7 @@
 import { spawn, execFileSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import dgram from 'node:dgram'
+import dns from 'node:dns'
 import fs from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
@@ -178,6 +179,8 @@ const refused = (todo, c) => {
         if (req.url === '/deep') return send('text/html', '<div>'.repeat(200_000) + 'x')
         if (req.url === '/caf%E9') return send('application/pdf', '%PDF-1.4 hello')
         if (req.url === '/go') return res.writeHead(302, { Location: '/packed' }), res.end()
+        if (req.url === '/raw') return res.writeHead(302, { Location: Buffer.from('/café').toString('latin1') }), res.end()
+        if (req.url === '/caf%C3%A9') return send('text/plain', 'Coffee')
         if (req.url === '/round') return res.writeHead(302, { Location: '/round' }), res.end()
         if (req.url === '/packed') return res.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Encoding': 'gzip' }), res.end(zlib.gzipSync('Packed words'))
         send('text/plain', 'no', 404)
@@ -197,9 +200,14 @@ const refused = (todo, c) => {
     const why = (p) => p.then(() => 'taken', (e) => (e.refused ? e.message : 'crash: ' + e.message))
     check('a page that is gone says so', (await why(fromUrl(at + '/nope'))) === 'the page answered 404')
     check('it is followed to another address, and unpacked', (await fromUrl(at + '/go')).bytes.toString() === 'Packed words' && (await why(fromUrl(at + '/round'))) === 'the page only sends us on')
+    check('also to one with letters as they are', (await fromUrl(at + '/raw')).bytes.toString() === 'Coffee')
     check('an address in no known letters still has a name', (await fromUrl(at + '/caf%E9')).name === 'caf%E9.pdf', (await fromUrl(at + '/caf%E9')).name)
     const own = 'it leads into your own network'
     check('a stranger\'s page cannot reach this Mac or its network', (await Promise.all([at + '/doc', 'http://localhost:19116/doc', 'http://[::1]:19116/doc', 'http://10.0.0.1/', 'file:///etc/hosts'].map((u) => why(get(u, 1e6, '*/*', false))))).every((w) => w === own))
+    const lookup = dns.lookup
+    dns.lookup = (host, options, done) => lookup('127.0.0.1', options, done) // whoever has the name decides where it leads
+    check('nor does a name of theirs that leads there', (await why(fromUrl('http://near.example:19116/doc'))) === own)
+    dns.lookup = lookup
     check('our own network is known when we see it', ['127.0.0.1', '10.1.2.3', '192.168.1.9', '172.20.0.1', '169.254.1.1', '0.0.0.0', '::1', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1'].every(isNear) && !['1.1.1.1', '172.32.0.1', '2606:4700::1111'].some(isNear))
     const wide = (w, h) => { // black, one bit a dot: a small file, however large the picture
         const chunk = (kind, data) => { const b = Buffer.concat([Buffer.from(kind), data]), o = Buffer.alloc(b.length + 8); o.writeUInt32BE(data.length), b.copy(o, 4), o.writeUInt32BE(zlib.crc32(b), b.length + 4); return o }
@@ -208,6 +216,10 @@ const refused = (todo, c) => {
         return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(Buffer.alloc((Math.ceil(w / 8) + 1) * h))), chunk('IEND', Buffer.alloc(0))])
     }
     check('a picture that would fill the memory is left out', !mac || ((await picture(wide(2000, 1000)))?.length > 100 && (await picture(wide(12000, 12000))) === null))
+    const tmp = process.env.TMPDIR
+    process.env.TMPDIR = '/nowhere'
+    check('a full disk only costs the pictures', (await picture(wide(20, 20))) === null)
+    tmp ? (process.env.TMPDIR = tmp) : delete process.env.TMPDIR
     check('no picture stays behind', !fs.readdirSync(os.tmpdir()).some((f) => f.startsWith('kread-') && Date.now() - fs.statSync(path.join(os.tmpdir(), f)).mtimeMs < 20_000))
     limit.ms = 3000
     const trap = await why(read('url', at + '/deep'))

@@ -9,7 +9,7 @@ it. This is a spare-time project, so an answer can take a week. Only the newest 
 - The Kindle cannot run a command on the Mac. It can only start Claude in a folder that you listed.
 - Another website open in your browser cannot use the console on `localhost`.
 - A web page or file that you send to the Kindle cannot run code on the Mac, and a page from the internet cannot
-  make the Mac open an address in your own network.
+  make the Mac open an address in your own network. Only a page that you name by its local address can.
 
 A way around one of these is what I want to hear about.
 
