@@ -8,6 +8,7 @@
 
 #define REMIND_MAX 40
 #define SNOOZE_MIN 10
+#define TRIES 3 // so often it wakes a Kindle that nobody looks at
 #define SOON_MIN 30 // so long before its time it shows at the edge of the screen
 
 typedef struct {
@@ -15,6 +16,7 @@ typedef struct {
     char title[80];
     char task[12]; // the task's id when it belongs to one, otherwise empty
     int number;    // stays the same until the program ends
+    int tries;     // so often it came and nobody answered
 } remind_t;
 
 void remind_open(const char *path);
@@ -41,8 +43,16 @@ void remind_remove(int i);
 void remind_put_off(int i, time_t now);
 void remind_move(int i, time_t at);
 
-// The one whose time has come, or NULL.
+// Nobody answered: all that are due come again in a while. After a few tries they stay due, and wait for
+// someone to look.
+void remind_unheard(time_t now);
+
+// The one whose time has come, or NULL. With several, the first and the last of them.
 const remind_t *remind_due(time_t now);
+const remind_t *remind_newest(time_t now);
+
+// When the next one comes, or 0.
+time_t remind_next(time_t now);
 
 // The one that comes within half an hour, or NULL.
 const remind_t *remind_soon(time_t now);

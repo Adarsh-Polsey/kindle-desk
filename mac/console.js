@@ -61,7 +61,7 @@
         $('go').disabled = !k.here || busy > 0
         $('sending').textContent = k.sending ? `Sending ${Math.round(k.sending.part * 100)}%` : busy ? 'Preparing' : ''
 
-        $('reminders').innerHTML = (k.reminders ?? []).map((r) => `<div class="item"><span class="t">${esc(r.title)}</span><span class="m">${new Date(r.at).toLocaleString(undefined, { weekday: new Date(r.at).toDateString() === new Date().toDateString() ? undefined : 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</span><span class="do"><button type="button" class="btn warn" data-unremind="${r.at}">Remove</button></span></div>`).join('')
+        $('reminders').innerHTML = (k.reminders ?? []).map((r) => `<div class="item"><span class="t">${esc(r.title)}</span><span class="m">${new Date(r.at).toLocaleString(undefined, { weekday: new Date(r.at).toDateString() === new Date().toDateString() ? undefined : 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</span><span class="do"><button type="button" class="btn warn" data-unremind="${r.number}">Remove</button></span></div>`).join('')
 
         const newest = (a, b) => b.at - a.at
         const quick = k.files.filter((f) => f.name.startsWith(QUICK)).sort(newest)
@@ -146,7 +146,7 @@
             await post('/kindle', b.dataset.type ? { do: 'type', key: b.dataset.type } : { do: 'key', code: Number(b.dataset.key) })
             setTimeout(look, 500)
         } else if (b.dataset.unremind) {
-            await post('/kindle', { do: 'unremind', at: Number(b.dataset.unremind) })
+            await post('/kindle', { do: 'unremind', number: Number(b.dataset.unremind) })
         } else if (b.dataset.open) {
             if (await post('/kindle', { do: 'open', name: b.dataset.open })) toast('Opening it on the Kindle')
         } else if (b.dataset.delete) {

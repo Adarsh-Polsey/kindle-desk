@@ -7,7 +7,9 @@
 //
 // The Mac sends a line "todos", then for each task, in order:
 //   todo <tab> state and priority <tab> title <tab> list <tab> id
-// and, for a task that was typed here and has its place now, "has <tab> key <tab> id". The state is o (open), p (in progress) or d (done); the priority 1 (urgent) to 4 (low), or 0.
+// and, for a task that was typed here and has its place now, "has <tab> key <tab> id" (0 when the Mac did not
+// take it). Open tasks beyond the first 60 come only as "also <tab> id", so their reminders stay. The state is
+// o (open), p (in progress) or d (done); the priority 1 (urgent) to 4 (low), or 0.
 
 #define TODO_MAX 60
 
@@ -36,8 +38,9 @@ void todo_delete(int i);
 int todo_move(int i, int by);
 int todo_find(const char *id); // its place, or -1
 
-// A task that was typed here. It is on top of the list until the Mac has put it in its place.
-void todo_add(const char *title);
+// A task that was typed here. It is on top of the list until the Mac has put it in its place. False when
+// too many wait for the Mac already.
+bool todo_add(const char *title);
 
 // Calls ask with "todo ID STATE" (x to delete it) or "todonew KEY TITLE" or "todomove ID AFTER" (0 for the top) for all that the Mac does not know of yet.
 void todo_tell(void (*ask)(const char *what));

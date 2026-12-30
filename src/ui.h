@@ -35,7 +35,7 @@ void ui_open(const char *path);
 
 // A reminder from the Mac, as a line (remind.h). False when it has no time in it. And taken away again.
 bool ui_remind(const char *text);
-void ui_unremind(time_t at);
+void ui_unremind(int number);
 void ui_remind_task(const char *id, int minutes);
 
 // Books came or went.

@@ -8,9 +8,11 @@
 // Everything that is said over the line to the Mac: what the lists show, files for the books folder,
 // and what the Mac's console asks:
 //
-//   Mac     ls | rm <tab> name | open <tab> name | key <tab> code | type <tab> key (ui_type) | shot | focus [<tab> stop]
-//           remind <tab> line | unremind <tab> time | remindtask <tab> id <tab> minutes from now, 0 for none
+//   Mac     time <tab> ms <tab> minutes east of UTC, and on the lines after it what the lists show
+//           ls | rm <tab> name | open <tab> name | key <tab> code | type <tab> key (ui_type) | shot | focus [<tab> stop]
+//           remind <tab> line | unremind <tab> number | remindtask <tab> id <tab> minutes from now, 0 for none
 //   Kindle  now <tab> charge <tab> charging <tab> free MB <tab> screen <tab> address <tab> quarters turned <tab> timer <tab> minutes
+//   Kindle  reminders, then for each a line: time <tab> title <tab> task's id or nothing <tab> number
 //   Kindle  shot <tab> bytes in all <tab> offset, then a line of base64 (fb.h has the picture's form)
 
 typedef struct {

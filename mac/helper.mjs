@@ -413,7 +413,7 @@ function main() {
         } else if (kind === 'files') {
             files = text.split('\n').slice(1).map((l) => l.split('\t')).map(([name, size, at]) => ({ name, size: Number(size), at: Number(at) * 1000 }))
         } else if (kind === 'reminders') {
-            reminders = text.split('\n').slice(1).map((l) => l.split('\t')).map(([at, title, task]) => ({ at: Number(at) * 1000, title, task: Number(task) || null }))
+            reminders = text.split('\n').slice(1).map((l) => l.split('\t')).map(([at, title, task, number]) => ({ at: Number(at) * 1000, title, task: Number(task) || null, number: Number(number) }))
             waiting.remind?.resolve(true)
         } else if (kind === 'remindbad') {
             return waiting.remind?.reject(refused('there is no time in it. Try "Tea in 10m" or "Bank at 18:30"'))
@@ -491,7 +491,7 @@ function main() {
                 const taken = answer('remind', 5000)
                 to.send(`remindtask\t${q.id}\t${q.minutes}`)
                 return taken
-            } else if (q.do === 'unremind' && Number.isInteger(q.at)) to.send(`unremind\t${Math.round(q.at / 1000)}`)
+            } else if (q.do === 'unremind' && Number.isInteger(q.number)) to.send(`unremind\t${q.number}`)
             else if (q.do === 'focus') to.send(q.stop ? 'focus\tstop' : 'focus')
             else throw refused('no such thing to do')
         },

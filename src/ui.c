@@ -222,6 +222,12 @@ static int side(void)
     return s_viewing && !(s_turn & 1) ? s_turn + 1 : s_turn;
 }
 
+// A Wi-Fi password is being typed, which nothing may cover.
+static bool password(void)
+{
+    return s_page == SETTINGS && settings_writes();
+}
+
 // Sessions that need you, as a pill like the timer's.
 static int claude_pill(int x, int y, int number, bool draw)
 {
@@ -287,12 +293,12 @@ static pill_t ring_pill(const remind_t *due, int y, int high)
 static void pills(void)
 {
     const remind_t *due = remind_due(s_wall);
-    if (due && s_page != ASLEEP && !s_boarding && !(s_page == SETTINGS && settings_writes())) {
+    if (due && s_page != ASLEEP && !s_boarding && !password()) {
         ring_pill(due, 10, 102);
         return;
     }
     int needs = 0, high = s_viewing ? 32 : PILL, y = s_viewing ? 0 : 10;
-    bool timer = focus_on() && s_page != FOCUS && s_page != ASLEEP && !settings_writes() && !(s_page == GAMES && games_wait(s_now) >= 0);
+    bool timer = focus_on() && s_page != FOCUS && s_page != ASLEEP && !password() && !(s_page == GAMES && games_wait(s_now) >= 0);
     if (s_mac && (s_page == HOME || s_page == DOCK)) {
         needs = dash_needs();
     }
@@ -300,7 +306,7 @@ static void pills(void)
         focus_pill(0, y, high);
         return;
     }
-    bool soon = remind_soon(s_wall) && s_page != ASLEEP && !s_boarding && !settings_writes() && !(s_page == GAMES && games_wait(s_now) >= 0);
+    bool soon = remind_soon(s_wall) && s_page != ASLEEP && !s_boarding && !password() && !(s_page == GAMES && games_wait(s_now) >= 0);
     int first = timer ? focus_pill_width(high) + 12 : 0, second = soon ? bell_pill(0, 0, high, false) + 12 : 0;
     int third = needs ? claude_pill(0, 0, needs, false) + 12 : 0, x = (draw_w() - first - second - third + 12) / 2;
     if (first) {
@@ -541,13 +547,13 @@ void ui_open(const char *path)
     }
 }
 
-static long long s_told; // the reminders that the Mac heard of
+static uint64_t s_told; // the reminders that the Mac heard of
 
-static long long reminders_now(void)
+static uint64_t reminders_now(void)
 {
-    long long sum = remind_count();
+    uint64_t sum = (uint64_t)remind_count();
     for (int i = 0; i < remind_count(); i++) {
-        sum = sum * 31 + remind_at(i)->at + atoi(remind_at(i)->task);
+        sum = sum * 31 + (uint64_t)remind_at(i)->at + (uint64_t)atoi(remind_at(i)->task);
     }
     return sum;
 }
@@ -610,7 +616,7 @@ static void sleep_now(void)
     games_reset();
     go(ASLEEP);
     if (!power_charging() && s_config.suspend) {
-        s_config.suspend(remind_count() ? remind_at(0)->at : 0);
+        s_config.suspend(remind_next(s_wall));
         s_woke = true;
     }
 }
@@ -637,16 +643,26 @@ static void tell_reminders(void)
     }
 }
 
-// A line that was typed: a reminder when it ends in a time, otherwise a task.
-static void take_line(const char *text)
+// A line that was typed: a reminder when it ends in a time, otherwise a task. False when there is no room.
+static bool take_line(const char *text)
 {
-    if (remind_add(text, s_wall)) {
+    remind_t r;
+    text += strspn(text, " ");
+    if (!*text) {
+        return true;
+    }
+    if (remind_read(text, s_wall, &r)) {
+        if (!remind_add(text, s_wall)) {
+            return false;
+        }
         tell_reminders();
-    } else {
-        todo_add(text);
+    } else if (todo_add(text)) {
         todo_tell(s_config.ask);
+    } else {
+        return false;
     }
     dash_todo_changed();
+    return true;
 }
 
 // What was chosen on the page that Menu opens.
@@ -679,8 +695,9 @@ static void chosen(task_did_t did)
 
 static void boarded(board_did_t did)
 {
-    if (did == BOARD_DONE) {
-        take_line(board_text());
+    if (did == BOARD_DONE && !take_line(board_text())) {
+        board_title("No room for more until the Mac is back"); // what was typed stays
+        did = BOARD_CHANGED;
     }
     s_boarding = did == BOARD_STAY || did == BOARD_CHANGED;
     if (did != BOARD_STAY) {
@@ -769,7 +786,7 @@ static bool held(int code)
 static void button(int code)
 {
     s_touched = s_now;
-    int due = !s_reading && !s_writing && !s_boarding && s_page != ASLEEP && !(s_page == SETTINGS && settings_writes()) && remind_due(s_wall) ? 0 : -1;
+    int due = !s_reading && !s_writing && !s_boarding && s_page != ASLEEP && !password() && remind_due(s_wall) ? 0 : -1;
     int task = due == 0 ? todo_find(remind_at(0)->task) : -1;
     if (due == 0 && (code == KEY_PRESS || code == KEY_BACK_BUTTON || (code == KEY_MENU_BUTTON && task >= 0))) {
         if (code == KEY_BACK_BUTTON) {
@@ -786,7 +803,7 @@ static void button(int code)
         show(true);
         return;
     }
-    bool answers = focus_waits() && !s_reading && s_page != FOCUS && !s_writing && !(s_page == SETTINGS && settings_writes());
+    bool answers = focus_waits() && !s_reading && s_page != FOCUS && !s_writing && !password();
     if (answers && (code == KEY_PRESS || code == KEY_BACK_BUTTON)) { // it asks, so these are for it
         code == KEY_PRESS ? focus_toggle() : focus_stop();
         focus_tick(s_now, s_wall);
@@ -858,8 +875,8 @@ static void write_key(const char *key)
         while (len && s_line[len - 1] == ' ') {
             s_line[--len] = 0;
         }
-        if (len) {
-            take_line(s_line);
+        if (!take_line(s_line)) {
+            return; // it stays, too
         }
         *s_line = 0;
         s_writing = len > 0; // another one may follow; an empty line ends it
@@ -963,16 +980,14 @@ bool ui_remind(const char *text)
     return ok;
 }
 
-void ui_unremind(time_t at)
+void ui_unremind(int number)
 {
-    for (int i = 0; i < remind_count(); i++) {
-        if (remind_at(i)->at == at) {
-            remind_remove(i);
-            dash_todo_changed();
-            if (!s_reading) {
-                show(false);
-            }
-            return;
+    int i = remind_numbered(number);
+    if (i >= 0) {
+        remind_remove(i);
+        dash_todo_changed();
+        if (!s_reading) {
+            show(false);
         }
     }
 }
@@ -1056,13 +1071,13 @@ void ui_tick(int64_t now, time_t wall)
         s_page = HOME;
     }
     // A reminder flashes when its time comes, and again each minute for a while: there is no sound.
-    const remind_t *due = remind_due(wall);
+    const remind_t *due = remind_newest(wall);
     bool ring = due && (due->at != s_rings || (s_rung < 4 && now - s_rang_at >= MINUTE_MS));
     if (ring) {
         s_rung = due->at == s_rings ? s_rung + 1 : 0;
         s_rings = due->at;
         s_rang_at = now;
-        s_touched = s_page == ASLEEP ? now : s_touched;
+        s_touched = s_rung ? s_touched : now; // time to see it, before the Kindle rests again
         if (!s_rung) {
             char what[100];
             snprintf(what, sizeof(what), "due\t%s", due->title);
@@ -1114,13 +1129,11 @@ void ui_tick(int64_t now, time_t wall)
         if (!power_charging() && s_config.suspend) { // the cable was pulled out
             sleep_now();
         }
-    } else if (s_boarding) {
+    } else if (s_reading || s_viewing || s_writing || s_boarding || password()) {
         return;
-    } else if (due && !power_charging() && s_config.suspend && alone >= SNOOZE_MIN) { // nobody is there: later again
-        remind_put_off(0, wall);
+    } else if (due && !power_charging() && s_config.suspend && !focus_on() && alone >= SNOOZE_MIN) { // nobody is there
+        remind_unheard(wall);
         sleep_now();
-    } else if (s_reading || s_viewing || s_writing || (s_page == SETTINGS && settings_writes())) {
-        return;
     } else if (off && alone >= off && !due && !focus_on() && !power_charging()) {
         sleep_now();
     } else if (dock && alone >= dock && s_page != DOCK && !(s_page == FOCUS && focus_on())) {

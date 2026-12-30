@@ -42,10 +42,11 @@ void remind_open(const char *path)
     while (f && s_count < REMIND_MAX && fgets(line, sizeof(line), f)) {
         remind_t r = { .at = (time_t)atoll(line) };
         char *title = strchr(line, '\t');
-        if (title && title[1] == '#') { // "time <tab> #task <tab> title"; before 30 Dec without the middle
-            snprintf(r.task, sizeof(r.task), "%.*s", (int)strcspn(title + 2, "\t\n"), title + 2);
-            title = strchr(title + 1, '\t');
+        if (!title || title[1] != '#') {
+            continue; // not "time <tab> #task <tab> title"
         }
+        snprintf(r.task, sizeof(r.task), "%.*s", (int)strcspn(title + 2, "\t\n"), title + 2);
+        title = strchr(title + 1, '\t');
         if (title && r.at) {
             snprintf(r.title, sizeof(r.title), "%.*s", (int)strcspn(title + 1, "\n"), title + 1);
             put(&r);
@@ -217,10 +218,27 @@ void remind_move(int i, time_t at)
     if (i >= 0 && i < s_count) {
         remind_t r = s_have[i];
         r.at = at;
+        r.tries = 0;
         remind_remove(i);
         put(&r);
         save();
     }
+}
+
+void remind_unheard(time_t now)
+{
+    for (int i = 0; i < s_count && s_have[i].at <= now;) {
+        remind_t r = s_have[i];
+        if (r.tries == TRIES) {
+            i++;
+            continue;
+        }
+        r.at = now + SNOOZE_MIN * 60;
+        r.tries++;
+        remind_remove(i); // the next one is here now
+        put(&r);
+    }
+    save();
 }
 
 int remind_find(const char *task)
@@ -272,4 +290,23 @@ const remind_t *remind_soon(time_t now)
 const remind_t *remind_due(time_t now)
 {
     return s_count && s_have[0].at <= now ? &s_have[0] : NULL;
+}
+
+const remind_t *remind_newest(time_t now)
+{
+    const remind_t *last = NULL;
+    for (int i = 0; i < s_count && s_have[i].at <= now; i++) {
+        last = &s_have[i];
+    }
+    return last;
+}
+
+time_t remind_next(time_t now)
+{
+    for (int i = 0; i < s_count; i++) {
+        if (s_have[i].at > now) {
+            return s_have[i].at;
+        }
+    }
+    return 0;
 }

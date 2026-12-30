@@ -20,9 +20,14 @@ static const char *const NEXT[LAYERS] = { "ABC", "#+=", "abc" };
 static char s_title[60], s_done[12], s_text[TEXT_MAX + 1];
 static int s_x, s_y, s_layer;
 
-void board_open(const char *title, const char *done)
+void board_title(const char *title)
 {
     snprintf(s_title, sizeof(s_title), "%s", title);
+}
+
+void board_open(const char *title, const char *done)
+{
+    board_title(title);
     snprintf(s_done, sizeof(s_done), "%s", done);
     *s_text = 0;
     s_x = s_layer = 0;

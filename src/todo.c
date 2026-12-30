@@ -6,7 +6,8 @@
 #include "remind.h"
 #include "todo.h"
 
-#define TODO_NEW_MAX 10
+#define TODO_NEW_MAX 40
+#define FILE_MAX (24 * 1024) // more than all of it takes
 
 typedef struct {
     char id[12];
@@ -130,7 +131,7 @@ void todo_open(const char *path)
     snprintf(s_path, sizeof(s_path), "%s", path ? path : "");
     s_count = s_waiting_count = s_new_count = s_moved_count = 0;
     memset(s_todo, 0, sizeof(s_todo));
-    static char text[TODO_MAX * 200];
+    static char text[FILE_MAX];
     FILE *f = *s_path ? fopen(s_path, "r") : NULL;
     if (f) {
         text[fread(text, 1, sizeof(text) - 1, f)] = 0;
@@ -145,6 +146,19 @@ static void take_out(int i)
     memmove(&s_todo[i], &s_todo[i + 1], sizeof(s_todo[0]) * (size_t)(s_count - i - 1));
     s_count--;
     memset(&s_todo[s_count], 0, sizeof(s_todo[0]));
+}
+
+// Whether the todo part of a message has a line about this task. Its id stands last on each.
+static bool mentions(const char *todos, const char *id)
+{
+    char last[16];
+    int len = snprintf(last, sizeof(last), "\t%s", id);
+    for (const char *at = todos; (at = strstr(at, last)) != NULL; at += len) {
+        if (!at[len] || at[len] == '\n') {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool todo_take(const char *text)
@@ -205,10 +219,10 @@ bool todo_take(const char *text)
     }
     s_waiting_count = kept;
     place_new();
-    // A task that is done or gone, wherever that happened, needs no reminder.
+    // A task that is done or gone, wherever that happened, needs no reminder. One that only did not fit does.
     for (int i = remind_count() - 1; i >= 0; i--) {
         int at = find(remind_at(i)->task);
-        if (*remind_at(i)->task && (at < 0 || s_todo[at].state == 'd')) {
+        if (*remind_at(i)->task && (at < 0 ? !mentions(mark, remind_at(i)->task) : s_todo[at].state == 'd')) {
             remind_remove(i);
         }
     }
@@ -250,11 +264,11 @@ const todo_t *todo_next(void)
     return open;
 }
 
-void todo_add(const char *title)
+bool todo_add(const char *title)
 {
     static unsigned last;
     if (s_new_count == TODO_NEW_MAX) {
-        return;
+        return false;
     }
     unsigned now = (unsigned)time(NULL);
     last = now > last ? now : last + 1;
@@ -263,6 +277,7 @@ void todo_add(const char *title)
     s_new_count++;
     place_new();
     save();
+    return true;
 }
 
 static void wait_for_mac(const char *id, char state)

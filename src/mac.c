@@ -34,7 +34,8 @@ static void send_reminders(void)
     static char out[REMIND_MAX * 120 + 16];
     int n = snprintf(out, sizeof(out), "reminders");
     for (int i = 0; i < remind_count(); i++) {
-        n += snprintf(out + n, sizeof(out) - (size_t)n, "\n%lld\t%s\t%s", (long long)remind_at(i)->at, remind_at(i)->title, remind_at(i)->task);
+        n += snprintf(out + n, sizeof(out) - (size_t)n, "\n%lld\t%s\t%s\t%d", (long long)remind_at(i)->at, remind_at(i)->title, remind_at(i)->task,
+                      remind_at(i)->number);
     }
     say(out);
 }
@@ -124,8 +125,8 @@ static void on_text(const char *text)
     } else if (sscanf(text, "remindtask\t%11[0-9]\t%ld", arg, &next) == 2) {
         ui_remind_task(arg, (int)next);
         send_reminders();
-    } else if (sscanf(text, "unremind\t%lld", &ms) == 1) {
-        ui_unremind((time_t)ms);
+    } else if (sscanf(text, "unremind\t%ld", &next) == 1) {
+        ui_unremind((int)next);
         send_reminders();
     } else if (sscanf(text, "rm\t%255[^\n]", arg) == 1) {
         files_remove(arg);
