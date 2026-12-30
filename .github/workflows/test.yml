@@ -1,0 +1,40 @@
+name: test
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ZIG_VERSION: 0.17.1
+      ZIG_SHA256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Zig
+        run: |
+          curl -fsSL -o zig.tar.xz "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
+          echo "$ZIG_SHA256  zig.tar.xz" | sha256sum -c -
+          mkdir -p "$HOME/.local/opt" && tar xf zig.tar.xz -C "$HOME/.local/opt" && rm zig.tar.xz
+          echo "ZIG=$HOME/.local/opt/zig-x86_64-linux-$ZIG_VERSION/zig" >>"$GITHUB_ENV"
+      - run: npm ci --ignore-scripts
+        working-directory: mac
+      - name: Every test
+        run: test/all.sh
+      - name: The program for the Kindle
+        run: ./build.sh
