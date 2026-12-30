@@ -227,7 +227,15 @@ async function viewText(config, session, id) {
 // --- The Mac --------------------------------------------------------------------------------------
 
 export function loadSettings(file) {
-    const s = { start: [], ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}) }
+    let s = { start: [], kindle: ['192.168.15.244'] } // the cable's address
+    try {
+        if (fs.existsSync(file)) s = { ...s, ...JSON.parse(fs.readFileSync(file, 'utf8')) }
+    } catch (e) {
+        throw new Error(`${file} is not good JSON: ${e.message}`)
+    }
+    for (const name of ['start', 'kindle']) {
+        if (!Array.isArray(s[name]) || !s[name].every((v) => typeof v === 'string')) throw new Error(`"${name}" in ${file} must be a list of texts`)
+    }
     const home = (p) => p.replace(/^~(?=\/)/, os.homedir())
     const names = s.start.map((p) => path.basename(p))
     return {
@@ -261,6 +269,7 @@ function run(file, args) {
 
 /** Claude Code's own list, with two things only its session files say: since when, and which tmux pane. */
 async function claudeSessions(config) {
+    if (path.isAbsolute(config.claude) && !fs.existsSync(config.claude)) return [] // not everybody has it
     const { ok, out, error } = await run(config.claude, ['agents', '--json'])
     if (!ok) throw new Error(`claude agents: ${error}`)
     return JSON.parse(out).map((s) => {
@@ -296,8 +305,9 @@ export async function start(config, n) {
     if (!f) return 'no such folder'
     if (!fs.statSync(f.dir, { throwIfNoEntry: false })?.isDirectory()) return 'the folder is gone'
     if ((await run(config.tmux, ['has-session', '-t', `=${f.tmux}`])).ok) return 'already running'
-    // A login shell, so Claude has the same PATH as in a terminal. The label is an argument, not code.
-    const { ok, error } = await run(config.tmux, ['new-session', '-d', '-s', f.tmux, '-x', String(COLS), '-y', '28', '-c', f.dir,
+    // A login shell, so Claude has the same PATH as in a terminal. The label is an argument, not code. In a
+    // folder's name tmux would read a single # as the start of a format.
+    const { ok, error } = await run(config.tmux, ['new-session', '-d', '-s', f.tmux, '-x', String(COLS), '-y', '28', '-c', f.dir.replaceAll('#', '##'),
         config.shell, '-lic', `exec "$0" --remote-control "$1"`, config.claude, f.label])
     return ok ? 'started' : error
 }
@@ -305,7 +315,7 @@ export async function start(config, n) {
 // --- Keeping it going -----------------------------------------------------------------------------
 
 function isPrivate(ip) {
-    return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.)/.test(ip)
+    return net.isIPv4(ip) && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.)/.test(ip)
 }
 
 /** The menu bar item (bar/kindle.1m.sh) looks once a minute; this makes it look now. */
@@ -325,6 +335,7 @@ function main() {
     const key = Buffer.from(hex, 'hex')
 
     let line = null // the Kindle, once it has proved itself
+    const silent = new Map() // address -> why it did not answer, so that is said once
     const dialing = new Map() // address -> socket: side by side, so one that is dead does not hold up the others
     let last = fs.existsSync(config.place) ? fs.readFileSync(config.place, 'utf8').trim() : null // its Wi-Fi address, last we knew
     let shown = ''
@@ -386,6 +397,7 @@ function main() {
         const w = waiting.shot
         if (!w || total === undefined) return
         if (offset === '0') w.parts = []
+        if (!w.parts) return // the rest of a picture that nobody waits for any more
         w.parts.push(Buffer.from(body, 'base64'))
         const all = Buffer.concat(w.parts)
         if (all.length >= Number(total)) (waiting.shot = null), w.resolve(all)
@@ -554,13 +566,14 @@ function main() {
                 clearTimeout(patience)
                 line = mine
                 for (const other of dialing.values()) if (other !== socket) other.destroy()
+                silent.clear()
                 log('Kindle here,', host)
                 if (config.bar !== false) setTimeout(refreshBar, 1500) // when it has said how it is
                 page.tell()
                 line.send('ls')
                 refresh(true)
             }
-            onText(text)
+            onText(text).catch((e) => log('not done:', e.message))
         })
         mine.onKeys = () => mine.send(clock()) // proves us, and sets the clock
         const beat = setInterval(() => {
@@ -569,7 +582,10 @@ function main() {
             refresh(true)
         }, 20_000)
         socket.setNoDelay(true)
-        socket.on('error', () => {})
+        socket.on('error', (e) => {
+            if (silent.get(host) !== e.code) log(`${host} does not answer:`, e.code)
+            silent.set(host, e.code)
+        })
         socket.on('close', () => {
             clearTimeout(patience)
             clearInterval(beat)
@@ -613,10 +629,24 @@ function main() {
         clearTimeout(soon)
         soon = setTimeout(refresh, 700)
     }
-    fs.watch(config.sessions, changed)
+    let watching = false
+    const watch = () => { // Claude Code may come later
+        if (watching || !fs.existsSync(config.sessions)) return
+        watching = true
+        fs.watch(config.sessions, changed).on('error', () => (watching = false))
+    }
+    watch()
+    setInterval(watch, 60_000)
     setInterval(() => Date.now() - startedAt < 40_000 && refresh(), 2000) // a start in progress
     setInterval(look, 3000)
     log('helper ready')
 }
 
-if (import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1] ?? '/')).href) main()
+if (import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1] ?? '/')).href) {
+    try {
+        main()
+    } catch (e) {
+        log('cannot start:', e.message)
+        process.exit(1)
+    }
+}

@@ -27,6 +27,7 @@ export class Todo {
     constructor(file) {
         this.file = file
         this.changed = new Set() // called after every change
+        this.heard = new Map() // the key of a task typed on the Kindle -> its id here, or 0 when it is none
         this.data = fs.existsSync(file)
             ? JSON.parse(fs.readFileSync(file, 'utf8')) // a damaged file stops us, rather than being replaced by an empty one
             : { next: 1, tasks: [], lists: [{ id: 1, name: 'Work', color: COLORS[0] }, { id: 2, name: 'Personal', color: COLORS[1] }] }
@@ -40,15 +41,28 @@ export class Todo {
         return this.data.lists.find((l) => l.id === id) ?? refuse('no such list')
     }
 
-    /** One change from the page or the Kindle. Throws, and changes nothing, when it makes no sense. */
-    change(c) {
+    /** One change from the page or the Kindle. Throws, and changes nothing, when it makes no sense or cannot be kept. */
+    change(c, key) {
+        const before = this.data
+        this.data = structuredClone(before)
+        try {
+            this.#apply(c, key)
+            this.#save()
+        } catch (e) {
+            this.data = before
+            throw e
+        }
+        for (const f of this.changed) f()
+    }
+
+    #apply(c, key) {
         const { tasks, lists } = this.data
         const now = new Date().toISOString()
         if (c.do === 'add') {
             const task = { title: line(c.title, 200, 'a title'), list: this.#list(c.list).id, priority: PRIORITIES.includes(c.priority) ? c.priority : 0 }
-            tasks.push({ id: this.data.next++, ...task, done: false, inProgress: false, note: '', createdAt: now })
+            tasks.push({ id: this.data.next++, ...task, done: false, inProgress: false, note: '', createdAt: now, key })
         } else if (c.do === 'quick') { // from a single line: "Call the bank #personal"
-            return this.change(this.fromLine(line(c.text, 240, 'a task')))
+            this.#apply(this.fromLine(line(c.text, 240, 'a task')), key)
         } else if (c.do === 'set') {
             const t = this.#task(c.id)
             const to = {}
@@ -85,8 +99,6 @@ export class Todo {
         } else {
             refuse('no such change')
         }
-        this.#save()
-        for (const f of this.changed) f()
     }
 
     /** "Call the bank #personal" goes to the list that starts so; without one, to the first list. */
@@ -97,18 +109,23 @@ export class Todo {
         return { do: 'add', title: list ? title : text, list: (list ?? lists[0]).id, priority: 0 }
     }
 
-    /** A task typed on the Kindle. It sends the task again until it sees its key, so the same key adds nothing twice. */
+    /** A task typed on the Kindle. It sends the task again until it hears of its key, so the same key adds nothing twice. */
     addTyped(key, text) {
-        if (this.data.tasks.some((t) => t.key === key)) return
-        this.change(this.fromLine(text))
-        this.data.tasks.at(-1).key = key
-        this.#save()
+        const known = () => this.data.tasks.find((t) => t.key === key)?.id
+        if (!known()) {
+            try {
+                this.change({ do: 'quick', text }, key)
+            } catch (e) {
+                if (!e.refused) throw e // it could not be kept: the Kindle has it still, and sends it again
+            }
+        }
+        this.heard.set(key, known() ?? 0)
     }
 
     #save() {
         fs.mkdirSync(path.dirname(this.file), { recursive: true })
         const tmp = this.file + '.new'
-        fs.writeFileSync(tmp, JSON.stringify(this.data, null, 1), { mode: 0o600 })
+        fs.writeFileSync(tmp, JSON.stringify(this.data, null, 1), { mode: 0o600, flush: true })
         fs.renameSync(tmp, this.file) // so a crash leaves the old list or the new one, never half
     }
 
@@ -127,7 +144,9 @@ export class Todo {
             const state = t.done ? 'd' : t.inProgress ? 'p' : 'o'
             return `todo\t${state}${t.priority}\t${plain(t.title) || 'Task ' + t.id}\t${plain(lists.find((l) => l.id === t.list).name, 40)}\t${t.id}`
         }
-        const typed = tasks.filter((t) => t.key && now - Date.parse(t.createdAt) < DAY).map((t) => `has\t${t.key}\t${t.id}`)
-        return ['todos', ...typed, ...[...open, ...done].slice(0, FOR_KINDLE).map(lineOf)].join('\n')
+        const typed = new Map([...tasks.filter((t) => t.key && now - Date.parse(t.createdAt) < DAY).map((t) => [t.key, t.id]), ...this.heard])
+        const has = [...typed].map(([key, id]) => `has\t${key}\t${id}`)
+        const beyond = open.slice(FOR_KINDLE, FOR_KINDLE + 800).map((t) => `also\t${t.id}`) // it keeps their reminders
+        return ['todos', ...has, ...[...open, ...done].slice(0, FOR_KINDLE).map(lineOf), ...beyond].join('\n')
     }
 }
