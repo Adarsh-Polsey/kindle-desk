@@ -1,7 +1,13 @@
-// "Typing on the Kindle": a small window that takes the keyboard while it is in front and passes every
+// Kindle Desk. Opened from Applications, it shows the console in your browser and ends. With "keys", from the menu,
+// it is "Typing on the Kindle": a small window that takes the keyboard while it is in front and passes every
 // key to the Mac helper. It needs no permission, because it only sees keys meant for it. Opening it a
 // second time, or clicking anywhere else, ends it.
 import AppKit
+
+if !CommandLine.arguments.contains("keys") {
+    NSWorkspace.shared.open(URL(string: "http://localhost:9103")!)
+    exit(0)
+}
 
 let helper = URL(string: "http://localhost:9103/kindle")!
 let names: [UInt16: String] = [126: "up", 125: "down", 123: "left", 124: "right", 36: "enter", 76: "enter", 53: "esc", 51: "back",

@@ -11,7 +11,8 @@
 
 WEB=http://localhost:9103
 SELF="${SWIFTBAR_PLUGIN_PATH:-$0}"
-KEYS="$HOME/Applications/Kindle Keys.app"
+REAL="$(readlink "$SELF" || echo "$SELF")"
+APP="${REAL%/Contents/*}" # this file is inside it
 MINE="$(getconf DARWIN_USER_TEMP_DIR)" # nobody else on this Mac can write there
 ANSWER="${MINE}kindle-bar.answer"
 AWAKE="${MINE}kindle-awake.pid"
@@ -48,7 +49,7 @@ key)
     press "$2"
     exit ;;
 focus) post /kindle "$([ "$2" = stop ] && echo '{"do":"focus","stop":true}' || echo '{"do":"focus"}')" 5 >/dev/null; sleep 0.4; exit ;;
-keys) open "$KEYS"; exit ;;
+keys) open "$APP" --args keys; exit ;;
 clip) send_text "$(pbpaste)"; exit ;;
 tab)
     pgrep -xq "$BROWSER" || { say "${BROWSER% Browser} is not open"; exit; } # asking it would start it

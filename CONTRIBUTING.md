@@ -18,6 +18,11 @@ test/all.sh                            # every test, about a minute
 
 `test/all.sh` prints the folder with a picture of every screen. Look at them when you change how something is drawn.
 
+## On the Mac
+
+`mac/helper.sh install` puts your changes into the app and starts it again. To see what the helper says, stop that one with
+`mac/helper.sh remove` and use `mac/helper.sh run`, which runs it from this folder.
+
 ## On a Kindle
 
 ```sh

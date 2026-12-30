@@ -49,7 +49,7 @@ you. That last one goes once you have seen them on the Claude page.
 
 ## The console, http://localhost:9103
 
-Only your Mac can open it. It shows the Kindle's screen with working buttons and the books on it, and sends it:
+**Kindle Desk** in Applications opens it, and only your Mac can. It shows the Kindle's screen with working buttons and the books on it, and sends it:
 
 - a web page, Markdown or pasted text, as a small EPUB with the article and its pictures
 - EPUB, PDF, TXT, HTML, DOCX, FB2, MOBI, CBZ and pictures, as they are
@@ -66,7 +66,7 @@ and reminder.
 | Ctrl-Opt-F | starts, pauses or goes on with the focus timer |
 
 It also sends what you copied, a file, or the page open in Brave. For another browser built on Chromium, change
-`BROWSER` in `mac/bar/kindle.1m.sh`.
+`BROWSER` in `mac/bar/kindle.1m.sh` and run `mac/helper.sh install` again.
 
 With a keyboard: arrows, Enter, Esc, Page Up and Down, Space for the next page. `r` `t` `f` `c` `g` `d` `s` open Read,
 Todo, Focus, Claude, Games, the Dock and Settings. `h` is Home, `b` the last book, `m` Menu, `n` a new task.

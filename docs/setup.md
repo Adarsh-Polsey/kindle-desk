@@ -50,7 +50,9 @@ After a restart of the Kindle, USBNetwork is off. Do the first line again before
 mac/helper.sh install
 ```
 
-It makes a secret key, starts the helper now and at every login, and puts an item into SwiftBar if you have it.
+It makes a secret key, puts **Kindle Desk** into Applications, starts its helper now and at every login, and puts an
+item into SwiftBar if you have it. The app is a copy, so do this again after an update or a change.
+
 Then list the folders the Kindle may start Claude in, and restart the helper:
 
 ```sh

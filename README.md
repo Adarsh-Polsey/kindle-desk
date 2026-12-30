@@ -24,7 +24,8 @@ Everything but Claude and sending works without the Mac. It all turns to any of 
 
 - A **Kindle 4** (the one without touch), firmware **4.1.4**, jailbroken, with USBNetwork. No other model was tried.
 - A **Mac** with [Node.js](https://nodejs.org) 22 or newer and [Zig](https://ziglang.org/download/) 0.17.
-- For the menu bar: [SwiftBar](https://github.com/swiftbar/SwiftBar), `jq` and Xcode's command line tools.
+- For the menu bar: [SwiftBar](https://github.com/swiftbar/SwiftBar) and `jq`. For typing on the Kindle from it, and to
+  open the app: Xcode's command line tools.
 - For the Claude page: Claude Code and `tmux`. Without them, the rest still works. If yours are not in the usual
   place, [say where](docs/how-it-works.md#on-the-mac).
 
@@ -36,13 +37,13 @@ Everything but Claude and sending works without the Mac. It all turns to any of 
 
 ```sh
 git clone https://github.com/Adarsh-Polsey/kindle-desk.git && cd kindle-desk
-mac/helper.sh install      # the helper, now and at every login, and the menu bar item
+mac/helper.sh install      # Kindle Desk in Applications, its helper at every login, the menu
 ./build.sh                 # the program for the Kindle
 tools/kindle install       # over the USB cable
 ```
 
-The Kindle has to be prepared once before the last line works: [docs/setup.md](docs/setup.md) has every step. Leave
-the folder where it is afterwards, because the helper runs from it. Then open **http://localhost:9103**, the console on your Mac.
+The Kindle has to be prepared once before the last line works: [docs/setup.md](docs/setup.md) has every step. Then open
+**Kindle Desk**, or http://localhost:9103: the console on your Mac. Nothing runs from this folder, so it can go anywhere.
 
 ## Documents
 

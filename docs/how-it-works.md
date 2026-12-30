@@ -71,13 +71,18 @@ The tests do not run KOReader, so changes to the patch are tried on the Kindle.
 
 ## On the Mac
 
+`helper.sh install` copies these into `/Applications/Kindle Desk.app`, and everything runs from there: the helper through
+a LaunchAgent, the menu through a link in SwiftBar's folder. An account that may not write there gets it in its own
+`~/Applications`.
+
 | File | Does |
 | --- | --- |
 | `helper.mjs` | the line to the Kindle, Claude's sessions, starting one |
 | `todo.mjs` | the todo, one JSON file |
 | `site.mjs`, `console.*`, `todo.*`, `app.css` | the console and the todo's page |
 | `reads.mjs` | turns a web page or Markdown into a small EPUB, in a thread of its own with a time limit |
-| `bar/kindle.1m.sh`, `bar/keys.swift` | the menu bar item, and the window that passes on what you type |
+| `bar/kindle.1m.sh` | the menu bar item |
+| `app/app.swift` | the app: opens the console, or for the menu the window that passes on what you type |
 
 What is yours is in `~/.config/kindle-desk/`: `settings.json`, `todo.json`, `key`, and the Kindle's last address.
 `settings.json` can have:
