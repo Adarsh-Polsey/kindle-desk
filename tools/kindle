@@ -1,6 +1,7 @@
 #!/bin/sh
 # What the Mac does to the Kindle while working on this:
 #   tools/kindle install        put the program, its scripts and the reader's parts there, and restart it
+#   tools/kindle firewall [off] put our firewall in the place of the Kindle's own, or that one back (docs/setup.md)
 #   tools/kindle ssh [command]  a shell, or one command, over the USB cable
 #   tools/kindle press KEY...   press buttons, by the names in src/ui.h (needs the Mac helper)
 #   tools/kindle shot FILE.png  save what is on its screen (needs the Mac helper)
@@ -21,11 +22,27 @@ on_kindle() {
         -o UserKnownHostsFile="$CONFIG/known_hosts" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 \
         -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 -o LogLevel=ERROR \
         -o HostKeyAlgorithms=+ssh-rsa -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group1-sha1 \
-        "root@$KINDLE" "$@"
+        "root@$KINDLE" ${1:+"PATH=/usr/sbin:/sbin:/usr/bin:/bin:\$PATH; $*"}
 }
 
 put() { on_kindle "cat >'$2.new' && mv '$2.new' '$2'" <"$1" || { echo "could not write $2"; exit 1; }; }
 has() { on_kindle "[ -e '$1' ]"; }
+sum() { md5 -q "$1" 2>/dev/null || md5sum <"$1" | cut -d' ' -f1; }
+
+# The file is on the Kindle's system drive, so it is changed only when the new one is there and whole.
+firewall() {
+    system=/etc/sysconfig/iptables
+    on_kindle "mkdir -p $THERE; [ -s $THERE/iptables.orig ] || cp $system $THERE/iptables.orig" || { echo "the Kindle does not answer at $KINDLE"; exit 1; }
+    if [ "$1" = off ]; then
+        from=$THERE/iptables.orig want=$(on_kindle "md5sum $THERE/iptables.orig" | cut -d' ' -f1)
+    else
+        put kindle/firewall/iptables $THERE/iptables.ours
+        from=$THERE/iptables.ours want=$(sum kindle/firewall/iptables)
+    fi
+    on_kindle "mntroot rw && cp $from $system.new && [ \"\$(md5sum <$system.new | cut -c1-32)\" = '$want' ] && mv $system.new $system && sync; r=\$?; mntroot ro; exit \$r" ||
+        { echo "nothing was changed"; exit 1; }
+    echo "done; it counts after a restart: tools/kindle ssh reboot"
+}
 
 install() {
     [ -f build/desk ] || ./build.sh || exit 1
@@ -45,13 +62,14 @@ install() {
     else
         echo "KOReader is not in $KOREADER yet, so books will not open"
     fi
-    want=$(md5 -q build/desk 2>/dev/null || md5sum <build/desk | cut -d' ' -f1)
+    want=$(sum build/desk)
     [ "$(on_kindle "md5sum $THERE/desk" | cut -d' ' -f1)" = "$want" ] || { echo "the program did not arrive whole"; exit 1; }
     on_kindle "sync; sh $THERE/desk.sh restart"
 }
 
 case "$1" in
 install) install ;;
+firewall) firewall "$2" ;;
 ssh) shift; on_kindle "$@" ;;
 press)
     shift
@@ -61,5 +79,5 @@ press)
     done
     ;;
 shot) curl -sf -o "${2:?a file name}" $WEB/screen.png || { echo "no picture: is the helper running, and the Kindle there?"; exit 1; } ;;
-*) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 1 ;;
+*) sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 1 ;;
 esac
