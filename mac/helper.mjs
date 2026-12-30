@@ -33,9 +33,10 @@ const BUTTONS = [29, 102, 103, 104, 105, 106, 108, 109, 139, 158, 191, 193, 194]
 
 /** One side of the line, on a connected socket. `onText` gets each message that is really from the other side. */
 export class Line {
-    constructor(socket, key, onText) {
-        Object.assign(this, { socket, key, onText, buf: Buffer.alloc(0), in: 0, out: 0 })
+    constructor(socket, key, onText, asKindle = false) { // the tests also play the Kindle, which speaks first
+        Object.assign(this, { socket, key, onText, asKindle, buf: Buffer.alloc(0), in: 0, out: 0 })
         this.random = crypto.randomBytes(16)
+        if (asKindle) socket.write(Buffer.concat([MAGIC, this.random]))
         socket.on('data', (d) => {
             try {
                 this.#take(d)
@@ -51,11 +52,13 @@ export class Line {
             if (this.buf.length < HELLO) return
             if (!this.buf.subarray(0, 4).equals(MAGIC)) throw new Error('not a Kindle of ours')
             const theirs = this.buf.subarray(4, HELLO)
-            const both = crypto.createHash('blake2b512').update(Buffer.concat([this.key, LABEL, theirs, this.random])).digest()
-            this.outKey = both.subarray(0, 32)
-            this.inKey = both.subarray(32)
+            const [first, second] = this.asKindle ? [this.random, theirs] : [theirs, this.random]
+            const both = crypto.createHash('blake2b512').update(Buffer.concat([this.key, LABEL, first, second])).digest()
+            const [toKindle, toMac] = [both.subarray(0, 32), both.subarray(32)]
+            this.outKey = this.asKindle ? toMac : toKindle
+            this.inKey = this.asKindle ? toKindle : toMac
             this.buf = this.buf.subarray(HELLO)
-            this.socket.write(Buffer.concat([MAGIC, this.random]))
+            if (!this.asKindle) this.socket.write(Buffer.concat([MAGIC, this.random]))
             this.onKeys?.()
         }
         while (this.buf.length >= 4) {
