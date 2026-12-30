@@ -1,0 +1,18 @@
+#!/bin/sh
+# Opens desk when the Kindle has started. `tools/kindle boot` puts this into /etc/rc5.d, `tools/kindle boot off` takes
+# it away again. Whether it may start at all is decided in desk.sh, under "boot".
+PATH=${DESK_TEST_PATH:+$DESK_TEST_PATH:}/usr/sbin:/sbin:/usr/bin:/bin
+HERE=${DESK_TEST_HERE:-/mnt/us/desk}
+
+open_desk() {
+    # Amazon's reader first, and completely. It counts the starts that it did not finish, and after a few of them it
+    # shows only a repair screen.
+    lipc-wait-event -s 300 com.lab126.framework FrameworkStarted >/dev/null 2>&1 || return
+    sleep 10
+    # While the Kindle is a USB drive, its files are away. A quarter of an hour, then it stays with the reader.
+    n=0; while [ ! -f "$HERE/desk.sh" ] && [ $n -lt 180 ]; do sleep 5; n=$((n + 1)); done
+    [ -f "$HERE/desk.sh" ] && sh "$HERE/desk.sh" boot
+}
+
+[ "$1" = start ] && open_desk >/dev/null 2>&1 </dev/null & # the rest of the start waits for this script
+exit 0

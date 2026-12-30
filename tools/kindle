@@ -2,6 +2,7 @@
 # What the Mac does to the Kindle while working on this:
 #   tools/kindle install        put the program, its scripts and the reader's parts there, and restart it
 #   tools/kindle firewall [off] put our firewall in the place of the Kindle's own, or that one back (docs/setup.md)
+#   tools/kindle boot [off]     open it by itself when the Kindle starts, or not any more
 #   tools/kindle ssh [command]  a shell, or one command, over the USB cable
 #   tools/kindle press KEY...   press buttons, by the names in src/ui.h (needs the Mac helper)
 #   tools/kindle shot FILE.png  save what is on its screen (needs the Mac helper)
@@ -29,7 +30,28 @@ put() { on_kindle "cat >'$2.new' && mv '$2.new' '$2'" <"$1" || { echo "could not
 has() { on_kindle "[ -e '$1' ]"; }
 sum() { md5 -q "$1" 2>/dev/null || md5sum <"$1" | cut -d' ' -f1; }
 
-# The file is on the Kindle's system drive, so it is changed only when the new one is there and whole.
+# Puts a file of the Kindle's data drive on its system drive: from, its sum, to, mode. It is changed only when the
+# new one is there and whole.
+to_system() {
+    new=$(dirname "$3")/.desk.new
+    on_kindle "mntroot rw && cp $1 $new && chmod $4 $new && [ \"\$(md5sum <$new | cut -c1-32)\" = '$2' ] && mv $new $3 && sync; r=\$?; rm -f $new; mntroot ro; exit \$r" ||
+        { echo "nothing was changed"; exit 1; }
+}
+
+boot() {
+    file=/etc/rc5.d/S99desk
+    if [ "$1" = off ]; then
+        on_kindle "mntroot rw && rm -f $file && sync; mntroot ro; [ ! -e $file ]" || { echo "it could not be removed"; exit 1; }
+        echo "done: the Kindle starts with its own reader"
+        return
+    fi
+    has $THERE/desk.sh || { echo "nothing to start yet: tools/kindle install first"; exit 1; }
+    put kindle/S99desk $THERE/S99desk
+    to_system $THERE/S99desk "$(sum kindle/S99desk)" $file 755
+    on_kindle "rm -f $THERE/S99desk $THERE/boot-failed"
+    echo "done: after a restart, the Kindle's own reader comes first and then this"
+}
+
 firewall() {
     system=/etc/sysconfig/iptables
     # The Kindle's own file is kept, unless it is ours already.
@@ -41,8 +63,7 @@ firewall() {
         put kindle/firewall/iptables $THERE/iptables.ours
         from=$THERE/iptables.ours want=$(sum kindle/firewall/iptables)
     fi
-    on_kindle "mntroot rw && cp $from $system.new && [ \"\$(md5sum <$system.new | cut -c1-32)\" = '$want' ] && mv $system.new $system && sync; r=\$?; rm -f $system.new; mntroot ro; exit \$r" ||
-        { echo "nothing was changed"; exit 1; }
+    to_system $from "$want" $system 644
     echo "done; it counts after a restart: tools/kindle ssh reboot"
 }
 
@@ -55,6 +76,10 @@ install() {
     put build/desk $THERE/desk
     for f in desk.sh read.sh wifi.sh; do put kindle/$f $THERE/$f; done
     has $THERE/settings || put kindle/settings $THERE/settings
+    if has /mnt/us/extensions; then # KUAL's
+        on_kindle "mkdir -p /mnt/us/extensions/desk"
+        for f in config.xml menu.json start.sh; do put kindle/kual/$f /mnt/us/extensions/desk/$f; done
+    fi
     put "$CONFIG/key" $THERE/key
     if has $KOREADER/reader.lua; then
         on_kindle "mkdir -p $KOREADER/patches $KOREADER/fonts/kindle"
@@ -72,6 +97,7 @@ install() {
 case "$1" in
 install) install ;;
 firewall) firewall "$2" ;;
+boot) boot "$2" ;;
 ssh) shift; on_kindle "$@" ;;
 press)
     shift
@@ -81,5 +107,5 @@ press)
     done
     ;;
 shot) curl -sf -o "${2:?a file name}" $WEB/screen.png || { echo "no picture: is the helper running, and the Kindle there?"; exit 1; } ;;
-*) sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 1 ;;
+*) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 1 ;;
 esac

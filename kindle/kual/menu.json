@@ -1,0 +1,5 @@
+{
+	"items": [
+		{ "name": "Start desk", "priority": 0, "action": "./start.sh" }
+	]
+}

@@ -1,9 +1,9 @@
 #!/bin/sh
 # Runs on the Kindle: desk.sh start | stop | restart | status
 # start hides Amazon's reader and gives the screen to desk; stop brings the reader back.
-# Nothing is set to run at boot, so a restart of the Kindle also brings the reader back.
+# `boot` is start, for S99desk: it opens nothing when a file no-boot is here, or when the last boot failed.
 PATH=${DESK_TEST_PATH:+$DESK_TEST_PATH:}/usr/sbin:/sbin:/usr/bin:/bin
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="${DESK_HERE:-$(cd "$(dirname "$0")" && pwd)}"
 DIR=${DESK_TEST_DIR:-/tmp/desk}
 INIT=${DESK_TEST_PATH:-/etc/init.d}
 PID=$DIR/pid
@@ -105,16 +105,36 @@ start_desk() {
     lipc-set-prop com.lab126.powerd preventScreenSaver 1
     cd /
     : >$LOG
-    keep_desk >/dev/null 2>&1 </dev/null &
+    # From memory too: a script that is open would keep the Kindle from becoming a USB drive.
+    cp "$HERE/desk.sh" $DIR/desk.sh
+    DESK_HERE="$HERE" sh $DIR/desk.sh keep >/dev/null 2>&1 </dev/null &
     sleep 2
     wifi_on
-    n=0; while ! grep -q '^ready' $LOG && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done
-    if running && grep -q '^ready' $LOG; then echo "started"; else echo "failed:"; cat $LOG; "$HERE/desk.sh" stop; exit 1; fi
+    # Without its pid file it has given up already, and the reader is on its way: a second one must not start.
+    n=0; while ! grep -q '^ready' $LOG && [ -f $PID ] && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done
+    if running && grep -q '^ready' $LOG; then
+        echo "started"
+    else
+        echo "failed:"; cat $LOG
+        [ -f $PID ] && give_back
+        exit 1
+    fi
+}
+
+boot_desk() {
+    for f in "$HERE"/no-boot* "$HERE/boot-failed"; do [ -e "$f" ] && exit; done
+    : >"$HERE/boot-failed" # until it is known to run
+    sync
+    start_desk
+    sleep 30
+    running && rm -f "$HERE/boot-failed"
 }
 
 case "$1" in
-start) start_desk ;;
-restart) stop_desk; start_desk ;;
+start) start_desk; rm -f "$HERE/boot-failed" ;;
+restart) stop_desk; start_desk; rm -f "$HERE/boot-failed" ;;
+boot) boot_desk ;;
+keep) keep_desk ;; # only start_desk calls this
 stop)
     give_back
     echo "stopped; the reader is starting"
