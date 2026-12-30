@@ -89,15 +89,20 @@ export function serve(todo, port, kindle) {
         const end = (code, text = '', type = 'text/plain') => {
             res.writeHead(code, {
                 'Content-Type': type.startsWith('image/') ? type : `${type}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+                'Cross-Origin-Resource-Policy': 'same-origin',
                 'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; " +
-                    "style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                    "style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
             })
             res.end(text)
         }
         if (!hosts.includes(req.headers.host)) return end(403, 'not here')
+        if (!URL.canParse(req.url, `http://${req.headers.host}`)) return end(400, 'not an address')
         const url = new URL(req.url, `http://${req.headers.host}`)
+        // A browser says when it asks for another website. That one may link to our pages and nothing more.
+        const stranger = !['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site'])
         try {
             if (req.method === 'GET') {
+                if (stranger && req.headers['sec-fetch-mode'] !== 'navigate') return end(403, 'not from this page')
                 if (FILES[url.pathname]) return end(200, fs.readFileSync(path.join(HERE, FILES[url.pathname][0])), FILES[url.pathname][1])
                 if (url.pathname === '/screen.png') return end(200, png(await kindle.shot()), 'image/png')
                 if (url.pathname === '/state') return end(200, state(), 'application/json')
