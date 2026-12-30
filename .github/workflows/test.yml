@@ -30,7 +30,9 @@ jobs:
         id: zig
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: ~/.local/opt/zig-x86_64-linux-${{ env.ZIG_VERSION }}
+          path: |
+            ~/.local/opt/zig-x86_64-linux-${{ env.ZIG_VERSION }}
+            ~/.cache/zig
           key: zig-x86_64-linux-${{ env.ZIG_VERSION }}
       - name: Get Zig
         if: steps.zig.outputs.cache-hit != 'true'
