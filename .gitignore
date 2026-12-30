@@ -1,0 +1,11 @@
+build/
+node_modules/
+__pycache__/
+.DS_Store
+*.log
+
+# yours, and never for a repository
+/mac/settings.json
+key
+todo.json
+known_hosts
