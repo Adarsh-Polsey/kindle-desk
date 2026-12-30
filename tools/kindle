@@ -1,0 +1,65 @@
+#!/bin/sh
+# What the Mac does to the Kindle while working on this:
+#   tools/kindle install        put the program, its scripts and the reader's parts there, and restart it
+#   tools/kindle ssh [command]  a shell, or one command, over the USB cable
+#   tools/kindle press KEY...   press buttons, by the names in src/ui.h (needs the Mac helper)
+#   tools/kindle shot FILE.png  save what is on its screen (needs the Mac helper)
+# KINDLE=address chooses another address than the USB cable's.
+cd "$(dirname "$0")/.." || exit 1
+KINDLE="${KINDLE:-192.168.15.244}"
+CONFIG="$HOME/.config/kindle-desk"
+WEB=http://localhost:9103
+THERE=/mnt/us/desk
+KOREADER=/mnt/us/koreader
+
+# ssh asks this script for the password, and USBNetwork's root has none.
+[ -n "$KINDLE_ASKS" ] && { echo; exit; }
+
+# Its old server knows only old algorithms. They stay limited to this one address.
+on_kindle() {
+    KINDLE_ASKS=1 SSH_ASKPASS="$PWD/tools/kindle" SSH_ASKPASS_REQUIRE=force DISPLAY="${DISPLAY:-:0}" ssh -F /dev/null \
+        -o UserKnownHostsFile="$CONFIG/known_hosts" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 \
+        -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 -o LogLevel=ERROR \
+        -o HostKeyAlgorithms=+ssh-rsa -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group1-sha1 \
+        "root@$KINDLE" "$@"
+}
+
+put() { on_kindle "cat >'$2.new' && mv '$2.new' '$2'" <"$1" || { echo "could not write $2"; exit 1; }; }
+has() { on_kindle "[ -e '$1' ]"; }
+
+install() {
+    [ -f build/desk ] || ./build.sh || exit 1
+    [ -f "$CONFIG/key" ] || { echo "no key yet: run mac/helper.sh install first"; exit 1; }
+    on_kindle true || { echo "the Kindle does not answer at $KINDLE"; exit 1; }
+    on_kindle 'pidof reader.lua >/dev/null' && { echo "a book is open: close it first"; exit 1; }
+    on_kindle "mkdir -p $THERE /mnt/us/books"
+    put build/desk $THERE/desk
+    for f in desk.sh read.sh wifi.sh; do put kindle/$f $THERE/$f; done
+    has $THERE/settings || put kindle/settings $THERE/settings
+    put "$CONFIG/key" $THERE/key
+    if has $KOREADER/reader.lua; then
+        on_kindle "mkdir -p $KOREADER/patches $KOREADER/fonts/kindle"
+        put kindle/koreader/2-desk.lua $KOREADER/patches/2-desk.lua
+        has $KOREADER/settings.reader.lua || put kindle/koreader/settings.reader.lua $KOREADER/settings.reader.lua
+        for f in fonts/jakarta_*.ttf; do put "$f" "$KOREADER/fonts/kindle/$(basename "$f")"; done
+    else
+        echo "KOReader is not in $KOREADER yet, so books will not open"
+    fi
+    want=$(md5 -q build/desk 2>/dev/null || md5sum <build/desk | cut -d' ' -f1)
+    [ "$(on_kindle "md5sum $THERE/desk" | cut -d' ' -f1)" = "$want" ] || { echo "the program did not arrive whole"; exit 1; }
+    on_kindle "sync; sh $THERE/desk.sh restart"
+}
+
+case "$1" in
+install) install ;;
+ssh) shift; on_kindle "$@" ;;
+press)
+    shift
+    for key in "$@"; do
+        curl -sf -o /dev/null -X POST -H "Origin: $WEB" -d "{\"do\":\"type\",\"key\":\"$key\"}" $WEB/kindle || { echo "not pressed: $key"; exit 1; }
+        sleep 0.5
+    done
+    ;;
+shot) curl -sf -o "${2:?a file name}" $WEB/screen.png || { echo "no picture: is the helper running, and the Kindle there?"; exit 1; } ;;
+*) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 1 ;;
+esac
