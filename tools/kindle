@@ -32,14 +32,16 @@ sum() { md5 -q "$1" 2>/dev/null || md5sum <"$1" | cut -d' ' -f1; }
 # The file is on the Kindle's system drive, so it is changed only when the new one is there and whole.
 firewall() {
     system=/etc/sysconfig/iptables
-    on_kindle "mkdir -p $THERE; [ -s $THERE/iptables.orig ] || cp $system $THERE/iptables.orig" || { echo "the Kindle does not answer at $KINDLE"; exit 1; }
+    # The Kindle's own file is kept, unless it is ours already.
+    on_kindle "mkdir -p $THERE; [ -s $THERE/iptables.orig ] || grep -q 'dport 9101' $system || { cp $system $THERE/iptables.new && mv $THERE/iptables.new $THERE/iptables.orig; }" || { echo "the Kindle does not answer at $KINDLE"; exit 1; }
     if [ "$1" = off ]; then
+        has $THERE/iptables.orig || { echo "there is no copy of the Kindle's own file, so nothing was changed"; exit 1; }
         from=$THERE/iptables.orig want=$(on_kindle "md5sum $THERE/iptables.orig" | cut -d' ' -f1)
     else
         put kindle/firewall/iptables $THERE/iptables.ours
         from=$THERE/iptables.ours want=$(sum kindle/firewall/iptables)
     fi
-    on_kindle "mntroot rw && cp $from $system.new && [ \"\$(md5sum <$system.new | cut -c1-32)\" = '$want' ] && mv $system.new $system && sync; r=\$?; mntroot ro; exit \$r" ||
+    on_kindle "mntroot rw && cp $from $system.new && [ \"\$(md5sum <$system.new | cut -c1-32)\" = '$want' ] && mv $system.new $system && sync; r=\$?; rm -f $system.new; mntroot ro; exit \$r" ||
         { echo "nothing was changed"; exit 1; }
     echo "done; it counts after a restart: tools/kindle ssh reboot"
 }

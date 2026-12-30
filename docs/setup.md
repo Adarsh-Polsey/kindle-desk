@@ -108,8 +108,7 @@ To remove everything, do this as well. From the restart on, Amazon can update th
 
 ```sh
 tools/kindle ssh 'rm /mnt/us/koreader/patches/2-desk.lua'     # KOReader has its own menus again
-tools/kindle firewall off
-tools/kindle ssh 'rm -r /mnt/us/desk; reboot'
+tools/kindle firewall off && tools/kindle ssh 'rm -r /mnt/us/desk; reboot'
 ```
 
 ## When something is wrong
