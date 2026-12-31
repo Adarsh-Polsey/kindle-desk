@@ -28,6 +28,9 @@ void fb_show(const uint8_t *px, fb_how_t how);
 #define FB_SHOT_MAX (W * H + 3)
 size_t fb_shot(uint8_t out[FB_SHOT_MAX]);
 
+// What the screen holds now, as a frame. False when it cannot be read.
+bool fb_read(uint8_t px[W * H]);
+
 // Puts only this part of the frame on the screen, over whatever another program has there.
 void fb_patch(const uint8_t *px, int x, int y, int w, int h, fb_how_t how);
 

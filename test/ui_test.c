@@ -1340,8 +1340,11 @@ static void alone(ui_config_t config)
     ui_type("b");
     opened_with(LAST);
     ui_tick(now += 200 * M, AT(13, 8));
-    check("nor is a book", !strcmp(ui_where(), "A book") && s_slept == 1);
+    check("a book is never covered by the clock", !strcmp(ui_where(), "A book"));
     end_reader("0", now, AT(13, 8));
+    s_slept = 1;
+    ui_tick(now += 1000, AT(13, 8));
+    ui_type("left");
     ui_type("f");
     ui_type("enter");
     ui_tick(now += 24 * M, AT(13, 32));
@@ -1357,6 +1360,111 @@ static void alone(ui_config_t config)
     ui_type("h");
     ui_tick(now += 1000 * M, AT(15, 52));
     check("never means never", !strcmp(ui_where(), "Home") && s_slept == 1);
+    power_open(bat, NULL);
+}
+
+static void read_screen(uint8_t *to)
+{
+    if (!fb_read(to)) {
+        memset(to, 0, W * H);
+    }
+}
+
+// What wakes the Kindle, what lets it sleep again, and sleep over a book.
+static void switched(ui_config_t config)
+{
+    static uint8_t before[W * H], during[W * H], after[W * H];
+    char look[300], charging[300], bat[300];
+    const int64_t M = 60000;
+    int64_t now = 0;
+    snprintf(look, sizeof(look), "%s/look-switch", s_dir);
+    unlink(look);
+    set_file("charging-now", "0", charging, sizeof(charging));
+    snprintf(bat, sizeof(bat), "%s/battery", s_dir);
+    power_open(bat, charging);
+    config.look = look;
+    config.suspend = on_suspend;
+    s_slept = 0;
+    ui_init(&config, now, AT(13, 0));
+
+    static const char SLID[] = "change@/devices/virtual/misc/yoshibutton\0ACTION=change\0SUBSYSTEM=misc\0BUTTON=pressed";
+    static const char HELD[] = "change@/devices/virtual/misc/yoshibutton\0ACTION=change\0SUBSYSTEM=misc\0BUTTON=held";
+    static const char NEW[] = "add@/devices/virtual/misc/yoshibutton\0ACTION=add";
+    static const char CARD[] = "change@/devices/platform/mmc\0ACTION=change\0NAME=yoshibutton";
+    check("the kernel tells of the power switch", power_is_switch(SLID, sizeof(SLID)) && power_is_switch(SLID, sizeof(SLID) - 1));
+    check("and of other things", !power_is_switch(HELD, sizeof(HELD)) && !power_is_switch(NEW, sizeof(NEW)) &&
+                                     !power_is_switch(CARD, sizeof(CARD)) && !power_is_switch("", 0));
+
+    ui_switch();
+    check("the switch puts the Kindle to sleep at once", s_slept == 1 && !strcmp(ui_where(), "Asleep"));
+    ui_tick(now += 100, AT(15, 0));
+    ui_switch();
+    check("the slide that wakes it does not put it back", s_slept == 1 && !strcmp(ui_where(), "Home"));
+    int64_t woken = now;
+    static const int AGAIN[] = { 1200, 2400, 5400, 8000 };
+    for (int i = 0; i < 4; i++) {
+        ui_tick(now = woken + AGAIN[i], AT(15, 0));
+        ui_switch();
+    }
+    check("nor do more of them, from somebody who waits for the screen", s_slept == 1 && !strcmp(ui_where(), "Home"));
+    now = woken;
+    ui_tick(now += 59 * M, AT(15, 59));
+    check("and then it stays for the hour", s_slept == 1);
+    ui_tick(now += 1 * M, AT(16, 0));
+    check("not longer", s_slept == 2);
+
+    ui_tick(now += 100, AT(16, 5));
+    ui_tick(now += 1 * M, AT(16, 6));
+    check("woken by nobody it looks around", s_slept == 2 && !strcmp(ui_where(), "Home"));
+    ui_tick(now += 1 * M, AT(16, 7));
+    check("and sleeps again after 2 minutes, not after an hour", s_slept == 3);
+    ui_tick(now += 100, AT(17, 0));
+    ui_key(KEY_DOWN_ARROW);
+    ui_tick(now += 30 * M, AT(17, 30));
+    check("a button tells that somebody is there", s_slept == 3);
+    config_set("off", 0);
+    ui_switch();
+    ui_tick(now += 100, AT(18, 0));
+    ui_tick(now += 2 * M, AT(18, 2));
+    check("also when it never sleeps by itself", s_slept == 5);
+    config_set("off", 60);
+    ui_tick(now += 100, AT(19, 0));
+    ui_switch();
+
+    ui_type("b");
+    opened_with(LAST);
+    fb_forget();
+    memset(before, 0xC0, sizeof(before));
+    fb_show(before, FB_PARTIAL); // KOReader's page
+    ui_tick(now += 59 * M, AT(19, 59));
+    read_screen(after);
+    check("a book stays for an hour without a button", s_slept == 5 && !memcmp(before, after, sizeof(after)));
+    ui_tick(now += 1 * M, AT(20, 0));
+    read_screen(during);
+    save("book-asleep");
+    check("then the Kindle sleeps over it, and says so", s_slept == 6 && !strcmp(ui_where(), "A book") && memcmp(before, during, sizeof(during)));
+    ui_tick(now += 100, AT(22, 0));
+    read_screen(after);
+    check("awake again, the page is as it was", !strcmp(ui_where(), "A book") && !memcmp(before, after, sizeof(after)));
+    ui_switch();
+    ui_key(KEY_RIGHT_ARROW);
+    ui_tick(now += 10000, AT(22, 0));
+    ui_switch();
+    check("the switch also works in a book", s_slept == 7);
+    ui_tick(now += 100, AT(23, 0));
+    ui_tick(now += 10000, AT(23, 0));
+    put("charging-now", "1");
+    ui_switch();
+    check("not on the charger, where the page stays", s_slept == 7 && !strcmp(ui_where(), "A book"));
+    end_reader("0", now, AT(23, 0));
+    ui_type("h");
+    ui_tick(now += 10000, AT(23, 0));
+    ui_switch();
+    check("elsewhere it darkens the screen then", s_slept == 7 && !strcmp(ui_where(), "Asleep"));
+    ui_tick(now += 10000, AT(23, 0));
+    ui_switch();
+    check("and brings Home back", s_slept == 7 && !strcmp(ui_where(), "Home"));
+    put("charging-now", "0");
     power_open(bat, NULL);
 }
 
@@ -2031,6 +2139,7 @@ int main(int argc, char **argv)
     calls(config);
     turned(config);
     alone(config);
+    switched(config);
     focus(config);
     settings(config);
     reminders(config);

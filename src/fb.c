@@ -72,6 +72,17 @@ size_t fb_shot(uint8_t out[FB_SHOT_MAX])
     return n;
 }
 
+bool fb_read(uint8_t px[W * H])
+{
+    if (pread(s_fd, px, W * H, 0) != W * H) {
+        return false;
+    }
+    for (int i = 0; i < W * H; i++) {
+        px[i] = (uint8_t)(0xFF - px[i]);
+    }
+    return true;
+}
+
 void fb_patch(const uint8_t *px, int x, int y, int w, int h, fb_how_t how)
 {
     uint8_t row[W];

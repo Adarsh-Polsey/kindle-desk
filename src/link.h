@@ -29,5 +29,9 @@ void link_open(const link_config_t *config);
 void link_fds(struct pollfd p[LINK_FDS]);
 void link_run(const struct pollfd p[LINK_FDS], int64_t now);
 
+// Ends the line, before the Kindle sleeps: what the Mac sent last must not be read hours later, the time least of
+// all. The Mac dials in again.
+void link_rest(void);
+
 // False when no Mac is there.
 bool link_send(const char *text);

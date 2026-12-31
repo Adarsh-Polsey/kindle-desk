@@ -174,6 +174,11 @@ void mac_address(const char *address)
     snprintf(s_address, sizeof(s_address), "%s", address);
 }
 
+void mac_rest(void)
+{
+    link_rest();
+}
+
 void mac_fds(struct pollfd p[LINK_FDS])
 {
     link_fds(p);

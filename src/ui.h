@@ -27,6 +27,9 @@ void ui_init(const ui_config_t *config, int64_t now, time_t wall);
 
 void ui_key(int code);
 
+// The power switch was slid: the Kindle sleeps, or is woken.
+void ui_switch(void);
+
 // A key of a keyboard: "up", "down", "left", "right", "enter", "esc", "back", "pgup", "pgdn", "home",
 // "turn" for a quarter turn, or the character it types.
 void ui_type(const char *key);

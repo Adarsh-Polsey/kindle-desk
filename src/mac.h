@@ -25,6 +25,9 @@ void mac_open(const mac_config_t *config);
 void mac_fds(struct pollfd p[LINK_FDS]);
 void mac_run(const struct pollfd p[LINK_FDS], int64_t now);
 
+// Before the Kindle sleeps (link_rest).
+void mac_rest(void);
+
 // Tells the Mac something, for ui_config_t.
 void mac_ask(const char *what);
 

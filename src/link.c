@@ -313,6 +313,14 @@ void link_run(const struct pollfd p[LINK_FDS], int64_t now)
     }
 }
 
+void link_rest(void)
+{
+    hang_up(s_new);
+    if (s_mac->fd >= 0) {
+        lost();
+    }
+}
+
 bool link_send(const char *text)
 {
     if (s_mac->fd < 0) {

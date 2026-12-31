@@ -32,6 +32,9 @@
 #define LINE_MAX 76
 #define PILL 44
 #define BOOK_OPENS_MS 9000
+#define UNASKED_MIN 2          // awake this long when nobody seems to have asked for it
+#define SWITCH_WAKES_MS 5000   // the switch also tells of the slide that woke the Kindle
+#define SWITCH_AGAIN_MS 4000   // and who sees nothing yet slides it again
 #define BOOK_SETTLES_MS 1300 // after a button KOReader draws its page, over our pill
 
 typedef enum { HOME, READ, TODO, FOCUS, CLAUDE, GAMES, DOCK, SETTINGS, ASLEEP } page_t;
@@ -49,6 +52,9 @@ static bool s_on_clock; // the choice on Home is the clock, not an icon
 static int s_turn;      // how many quarters the Kindle is turned to the left; the pictures and the pad follow
 static int64_t s_touched; // the last button
 static bool s_woke;       // the Kindle slept, and is back
+static int64_t s_woken_at; // since then
+static int64_t s_slid_at;  // the switch, the last time
+static bool s_unasked;    // and neither the switch nor a button tells that somebody is there
 static bool s_viewing;  // a session covers the Claude page
 static int s_news;
 
@@ -68,6 +74,9 @@ static int64_t s_leave_by;
 static int s_last_key;        // pressed while reading
 static char s_open_next[400]; // to open once the reader has ended
 static int64_t s_pill_at;     // when to put the pill on the book again; 0 for not
+
+static uint8_t s_under[W * H]; // the book's page, without the pill that says it sleeps
+static pill_t s_over;          // that pill; its width is 0 when there is none
 
 static bool s_mac; // the Mac helper is there
 static char s_address[20];
@@ -566,6 +575,8 @@ void ui_init(const ui_config_t *config, int64_t now, time_t wall)
     s_selected = 0;
     s_on_clock = false;
     s_touched = now;
+    s_woken_at = s_slid_at = now - SWITCH_WAKES_MS;
+    s_woke = s_unasked = false;
     *s_title = 0;
     config_open(config->look);
     turn_to(config_get("turned", 0));
@@ -610,11 +621,30 @@ static void dock_button(int code)
     }
 }
 
+// Over a book: the page stays, on the screen and in KOReader, and a small pill says why no button answers.
+static void sleep_on_book(void)
+{
+    pill_t p = { .w = 400, .h = 40, .y = draw_h() - 42 };
+    draw_clear();
+    draw_turn(s_turn);
+    p.x = (draw_w() - p.w) / 2;
+    draw_round(p.x, p.y, p.w, p.h, 20, 0, INK);
+    draw_text(FONT_BOLD, "Asleep: slide the power switch", 28, 0, CENTER, p.x + p.w / 2, p.y + 29, p.w - 40, PAPER);
+    draw_place(&p.x, &p.y, &p.w, &p.h);
+    draw_turn(0);
+    s_over = fb_read(s_under) ? p : (pill_t) { 0 };
+    fb_patch(draw_px, p.x, p.y, p.w, p.h, FB_PARTIAL);
+}
+
 // The screen rests. On battery the whole Kindle does, until the power switch or a reminder wakes it.
 static void sleep_now(void)
 {
-    games_reset();
-    go(ASLEEP);
+    if (s_reading) {
+        sleep_on_book();
+    } else {
+        games_reset();
+        go(ASLEEP);
+    }
     if (!power_charging() && s_config.suspend) {
         s_config.suspend(remind_next(s_wall));
         s_woke = true;
@@ -789,9 +819,27 @@ static bool held(int code)
     return keys_held(as_it_lies(code, -s_turn));
 }
 
+void ui_switch(void)
+{
+    printf("the power switch\n");
+    bool again = s_now - s_slid_at < SWITCH_AGAIN_MS;
+    s_slid_at = s_now;
+    if (again || s_woke || s_now - s_woken_at < SWITCH_WAKES_MS) {
+        s_unasked = false; // this slide woke it
+        return;
+    }
+    s_touched = s_now;
+    if (s_page == ASLEEP) { // on the charger, where only the screen rests
+        go(HOME);
+    } else if (!s_reading || !power_charging()) {
+        sleep_now();
+    }
+}
+
 static void button(int code)
 {
     s_touched = s_now;
+    s_unasked = false;
     int due = !s_reading && !s_writing && !s_boarding && s_page != ASLEEP && !password() && remind_due(s_wall) ? 0 : -1;
     int task = due == 0 ? todo_find(remind_at(0)->task) : -1;
     if (due == 0 && (code == KEY_PRESS || code == KEY_BACK_BUTTON || (code == KEY_MENU_BUTTON && task >= 0))) {
@@ -1073,8 +1121,13 @@ void ui_tick(int64_t now, time_t wall)
     bool woke = s_woke;
     if (woke) { // by the power switch or a reminder: it wants to be seen
         s_woke = false;
-        s_touched = now;
-        s_page = HOME;
+        s_touched = s_woken_at = now;
+        s_unasked = true;
+        if (!s_reading) {
+            s_page = HOME;
+        } else if (s_over.w) {
+            fb_patch(s_under, s_over.x, s_over.y, s_over.w, s_over.h, FB_PARTIAL);
+        }
     }
     // A reminder flashes when its time comes, and again each minute for a while: there is no sound.
     const remind_t *due = remind_newest(wall);
@@ -1127,21 +1180,23 @@ void ui_tick(int64_t now, time_t wall)
     if (wifi_tick() && s_page == SETTINGS && !s_reading) {
         show(false);
     }
-    // Left alone, it becomes a clock, and after a long while it rests. Never over a book, a session or a
-    // half typed text, and it does not rest while the timer runs.
+    // Left alone, it becomes a clock, which never covers a book or a session, and after a long while it sleeps, over
+    // those too. Neither happens over a half typed text, and it does not sleep while the timer runs.
     int64_t alone = (now - s_touched) / MINUTE_MS;
-    int dock = config_get("dock", DOCK_AFTER), off = config_get("off", OFF_AFTER);
+    int dock = config_get("dock", DOCK_AFTER), off = s_unasked ? UNASKED_MIN : config_get("off", OFF_AFTER);
     if (s_page == ASLEEP) {
         if (!power_charging() && s_config.suspend) { // the cable was pulled out
             sleep_now();
         }
-    } else if (s_reading || s_viewing || s_writing || s_boarding || password()) {
+    } else if (s_writing || s_boarding || password()) {
         return;
     } else if (due && !power_charging() && s_config.suspend && !focus_on() && alone >= SNOOZE_MIN) { // nobody is there
         remind_unheard(wall);
         sleep_now();
     } else if (off && alone >= off && !due && !focus_on() && !power_charging()) {
         sleep_now();
+    } else if (s_reading || s_viewing) {
+        return;
     } else if (dock && alone >= dock && s_page != DOCK && !(s_page == FOCUS && focus_on())) {
         games_reset();
         open_app(DOCK);

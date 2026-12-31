@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <time.h>
+#include <unistd.h>
 #include "fb.h"
 #include "files.h"
 #include "keys.h"
@@ -26,8 +27,11 @@
 #define READER OURS "/read.sh"
 #define WIFI OURS "/wifi.sh"
 #define CHIP "/sys/class/rtc/rtc1"
+#define NO_ALARM_S (30LL * 24 * 3600)
+#define DRAWS_MS 2500 // the e-ink needs this long for a flash, longer when it is cold
 
 static volatile sig_atomic_t s_stop;
+static int s_switch = -1;
 
 static int env_int(const char *name, int fallback)
 {
@@ -73,7 +77,9 @@ static void own_address(char *out, size_t size)
     freeifaddrs(list);
 }
 
-// The clock chip wakes the Kindle at this time. It counts from another day than we do.
+// The clock chip wakes the Kindle at this time, or at none (0). It counts from another day than we do.
+// Taking an alarm away is not enough: the kernel then puts one 5 minutes ahead and calls it off, and this chip rings
+// all the same. So there always is one, and "none" is a month away.
 static void set_alarm(time_t until)
 {
     long long chip = 0;
@@ -84,11 +90,11 @@ static void set_alarm(time_t until)
         }
         fclose(f);
     }
+    long long from_now = until ? (long long)until - (long long)time(NULL) : NO_ALARM_S;
     for (int i = 0; i < 2 && chip; i++) { // the old alarm has to go first
         f = fopen(CHIP "/wakealarm", "w");
         if (f) {
-            long long from_now = (long long)until - (long long)time(NULL);
-            fprintf(f, "%lld\n", i && until ? chip + (from_now > 5 ? from_now : 5) : 0);
+            fprintf(f, "%lld\n", i ? chip + (from_now > 5 ? from_now : 5) : 0);
             fclose(f);
         }
     }
@@ -98,17 +104,27 @@ static void set_alarm(time_t until)
 // beside us, so the screen does not wait for it.
 static void suspend(time_t until)
 {
+    int64_t drawn = now_ms() + DRAWS_MS;
+    mac_rest();
     if (system("sh " WIFI " sleep; sync") != 0) {
         fprintf(stderr, "sleep: the Wi-Fi did not answer\n");
     }
-    set_alarm(until); // last, because the line above can take a while
-    printf("asleep\n");
+    int64_t left = drawn - now_ms();
+    if (left > 0) {
+        usleep((useconds_t)left * 1000); // asleep in the middle of a flash, the screen would stay dark
+    }
+    set_alarm(until); // last, because all this can take a while
+    if (s_switch >= 0) {
+        power_switch_read(s_switch); // the slide that brought us here, let go
+    }
+    time_t began = time(NULL);
+    printf("asleep at %d%%\n", power_percent());
     FILE *f = fopen("/sys/power/state", "w");
     if (f) {
         fputs("mem", f);
         fclose(f); // comes back when the Kindle is awake
     }
-    printf("awake\n");
+    printf("awake at %d%%, after %lld s\n", power_percent(), (long long)(time(NULL) - began));
     if (system("sh " WIFI " wake &") != 0) {
         fprintf(stderr, "awake: the Wi-Fi did not answer\n");
     }
@@ -153,17 +169,19 @@ int main(void)
                                .announce_port = env_int("DESK_ANNOUNCE_PORT", 9102),
                                .key_file = env_str("DESK_KEY_FILE", OURS "/key"),
                                .set_clock = env_int("DESK_SET_CLOCK", 0) });
+    s_switch = power_switch_open();
     printf("ready\n");
 
     int64_t check_at = 0;
     while (!s_stop) {
-        struct pollfd p[KEY_DEVICES + LINK_FDS];
+        struct pollfd p[KEY_DEVICES + LINK_FDS + 1];
         for (int i = 0; i < KEY_DEVICES; i++) {
             p[i] = (struct pollfd) { .fd = keys[i], .events = POLLIN };
         }
         mac_fds(p + KEY_DEVICES);
-        if (poll(p, KEY_DEVICES + LINK_FDS, ui_wait(now_ms(), IDLE_WAIT_MS)) < 0) {
-            for (int i = 0; i < KEY_DEVICES + LINK_FDS; i++) {
+        p[KEY_DEVICES + LINK_FDS] = (struct pollfd) { .fd = s_switch, .events = POLLIN };
+        if (poll(p, KEY_DEVICES + LINK_FDS + 1, ui_wait(now_ms(), IDLE_WAIT_MS)) < 0) {
+            for (int i = 0; i < KEY_DEVICES + LINK_FDS + 1; i++) {
                 p[i].revents = 0; // woken by a signal
             }
         }
@@ -173,6 +191,9 @@ int main(void)
             if (keys[i] >= 0 && p[i].revents) {
                 keys_read(&keys[i], ui_key);
             }
+        }
+        if (p[KEY_DEVICES + LINK_FDS].revents && power_switch_read(s_switch)) {
+            ui_switch();
         }
         mac_run(p + KEY_DEVICES, now);
         if (now >= check_at) {
