@@ -15,7 +15,7 @@ echo ready
 while :; do /bin/sleep 0.05; done
 S
 printf '#!/bin/sh\n/bin/sleep 0.2\n' >"$D/bin/sleep"
-printf '#!/bin/sh\necho "framework $1" >>"$FAKE/did"\n' >"$D/bin/framework"
+for f in framework phd; do printf '#!/bin/sh\necho "%s $1" >>"$FAKE/did"\n' $f >"$D/bin/$f"; done
 printf '#!/bin/sh\n[ "$1" = reader.lua ] && [ -f "$FAKE/book" ]\n' >"$D/bin/pidof"
 printf '#!/bin/sh\nrm -f "$FAKE/book"\n' >"$D/bin/killall"
 for f in lipc-set-prop lipc-get-prop iptables wifid; do printf '#!/bin/sh\n' >"$D/bin/$f"; done
@@ -32,6 +32,8 @@ until_true() { t=0; until eval "$1" 2>/dev/null; do t=$((t + 1)); [ $t -gt 100 ]
 desk start
 grep -qx started "$D/out" && [ "$(alive)" = 1 ] && grep -q "framework stop" "$D/did"
 check "it starts, and the Kindle's own reader stops" $?
+grep -q "phd stop" "$D/did"
+check "and so does the program that keeps calling Amazon" $?
 : >"$D/book"
 kill -SEGV "$(cat "$D/run/pid")" 2>/dev/null || kill -11 "$(cat "$D/run/pid")"
 until_true '[ "$(starts)" = 2 ] && [ "$(alive)" = 1 ]'
@@ -47,6 +49,8 @@ check "a restart right after a crash leaves one of them" $?
 desk stop
 until_true '[ "$(alive)" = 0 ] && grep -q "framework start" "$D/did"'
 check "stop gives the Kindle back" $?
+grep -q "phd start" "$D/did"
+check "with everything it had" $?
 /bin/sleep 0.5
 [ "$(starts)" = 3 ]
 check "and it stays stopped" $?

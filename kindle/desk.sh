@@ -12,13 +12,13 @@ LOG=$DIR/log
 WIFI_PID=$DIR-wifid.pid
 
 # Joins a network the Kindle already knows. Its Wi-Fi program normally insists on reaching
-# Amazon, which the firewall blocks: -n drops that check, -p keeps the radio awake, so the Mac can always reach us.
+# Amazon, which the firewall blocks: -n drops that check. Without -p the radio dozes between packets.
 wifi_on() {
     sh "$HERE/wifi.sh" check || return
     [ -f $WIFI_PID ] && kill -0 "$(cat $WIFI_PID)" 2>/dev/null && return
     $INIT/wifid stop >/dev/null 2>&1
     n=0; while pidof wifid >/dev/null && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done
-    /usr/sbin/wifid -f -n -p >/dev/null 2>&1 </dev/null &
+    /usr/sbin/wifid -f -n >/dev/null 2>&1 </dev/null &
     echo $! >$WIFI_PID
     sleep 3
     sh "$HERE/wifi.sh" wake
@@ -90,6 +90,7 @@ give_back() {
     stop_desk
     wifi_off
     lipc-set-prop com.lab126.powerd preventScreenSaver 0
+    $INIT/phd start >/dev/null 2>&1
     $INIT/framework start >/dev/null 2>&1 </dev/null &
 }
 
@@ -102,6 +103,7 @@ start_desk() {
     [ -f "$HERE/settings" ] && . "$HERE/settings"
     set +a
     $INIT/framework stop >/dev/null 2>&1
+    $INIT/phd stop >/dev/null 2>&1 # it calls Amazon every 2 seconds, day and night, and the firewall never lets it
     lipc-set-prop com.lab126.powerd preventScreenSaver 1
     cd /
     : >$LOG
