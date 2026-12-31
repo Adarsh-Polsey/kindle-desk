@@ -52,10 +52,18 @@ its files, up to a quarter of an hour. Then `desk.sh boot` leaves a file `boot-f
 the file once it has run for half a minute. So a start that fails is not tried again until one by hand works.
 
 **Wi-Fi.** The Kindle's own Wi-Fi program drops a network that cannot reach Amazon. `desk.sh` starts it with `-n`,
-which ends that check, and `-p`, which keeps the radio awake. `wifi.sh` never switches it on while the firewall has no
+which ends that check. It does not use `-p`, which would keep the radio fully awake and cost battery. `wifi.sh` never switches it on while the firewall has no
 line that keeps Amazon away. The clock and the time zone come from the Mac, because the firewall also blocks internet time.
 
-**Sleep** is the real one, with the Wi-Fi off. The clock chip wakes the Kindle for a reminder.
+**Sleep** is the real one, with the Wi-Fi off. The clock chip wakes the Kindle for a reminder. There is always an
+alarm in it, a month ahead when nothing else is due: when one is only taken away, the kernel puts a switched-off alarm
+5 minutes ahead, and this chip rings all the same. The Kindle waits 2.5 seconds first, because a screen that falls
+asleep in the middle of a flash stays dark. The line to the Mac ends before the sleep, so that a time the Mac sent
+just before is not read hours later. The power switch is not a button: the kernel announces it as a `yoshibutton`
+event.
+
+**Amazon's `phd`** looks for its server every 2 seconds and never gets through our firewall. `desk.sh` stops it, and starts
+it again with Amazon's reader.
 
 ## KOReader, unseen
 

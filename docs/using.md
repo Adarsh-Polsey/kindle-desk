@@ -36,9 +36,13 @@ every book. Back goes to the list.
 
 ## Left alone
 
-The Dock comes after 5 minutes. On battery the Kindle sleeps after an hour, until the power switch or a reminder
-wakes it. While it charges, it stays on. Neither happens over a book, a session, a running game or timer, or a half
-typed text. Settings has these times, Wi-Fi, and the length of Focus and of a game session.
+The Dock comes after 5 minutes, but never over a book, a session or a running game. On battery the Kindle sleeps after
+an hour, until the power switch or a reminder wakes it. A book keeps its page meanwhile. It does not sleep while the
+timer runs, over a half typed text, or while it charges. Settings has these times, Wi-Fi, and the length of Focus and of
+a game session.
+
+Slide the power switch to put it to sleep at once, and again to wake it. When something else wakes it and nobody presses
+a button, it sleeps again after 2 minutes. On the charger the switch only darkens the screen.
 
 The last row of Settings, pressed twice, goes to the Kindle's own reader. From there, KUAL → Start desk comes back.
 
